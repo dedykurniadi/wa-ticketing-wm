@@ -128,6 +128,9 @@ func (g *WhatsmeowGateway) handleRawEvent(rawEvt any) {
 				}
 				m, ok := g.parseWAMessage(context.Background(), info.Info, info.Message)
 				if ok && m.DeleteTargetWAID == "" {
+					if m.ChatType == ChatGroup && m.ChatName == "" && conv.GetName() != "" {
+						m.ChatName = conv.GetName()
+					}
 					ev.Messages = append(ev.Messages, m)
 				}
 			}
