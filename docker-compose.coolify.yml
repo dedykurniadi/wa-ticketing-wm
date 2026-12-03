@@ -1,9 +1,8 @@
-# Docker Compose untuk Coolify
-# Deploy: Coolify → New Resource → Docker Compose → paste file ini
-# Semua service otomatis satu network internal.
+# Docker Compose untuk Coolify (WATI + whatsmeow + PostgreSQL, tanpa Evolution API)
+# Deploy: Coolify → New Resource → Docker Compose → paste file ini (atau arahkan ke repo dedykurniadi/wa-ticketing-wm)
 #
 # Secret yang perlu diisi di Coolify Environment Variables:
-#   POSTGRES_PASSWORD, EVOLUTION_API_KEY, WEBHOOK_SECRET
+#   POSTGRES_PASSWORD
 
 services:
 
@@ -14,121 +13,42 @@ services:
     environment:
       POSTGRES_USER: wa
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: wa_ticketing
+      POSTGRES_DB: wa_ticketing_wm
       TZ: UTC
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata_wm:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wa -d wa_ticketing"]
+      test: ["CMD-SHELL", "pg_isready -U wa -d wa_ticketing_wm"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # ─── Evolution API v2 ─────────────────────────────────────────────────────
-  evolution:
-    image: evoapicloud/evolution-api:v2.3.0
+  # ─── wa-ticketing-wm (whatsmeow) ──────────────────────────────────────────
+  wati-wm:
+    image: ghcr.io/dedykurniadi/wa-ticketing-wm:latest
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      SERVER_TYPE: http
-      SERVER_PORT: "8080"
-      # Database
-      DATABASE_ENABLED: "true"
-      DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: postgresql://wa:${POSTGRES_PASSWORD}@postgres:5432/evolution?sslmode=disable
-      DATABASE_CONNECTION_CLIENT_NAME: evolution
-      DATABASE_SAVE_DATA_INSTANCE: "true"
-      DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
-      DATABASE_SAVE_DATA_MESSAGE_UPDATE: "true"
-      DATABASE_SAVE_DATA_CONTACTS: "true"
-      DATABASE_SAVE_DATA_CHATS: "true"
-      # Auth
-      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
-      AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "true"
-      # Cache (matikan Redis karena tidak pakai Redis container, gunakan Local Cache)
-      CACHE_REDIS_ENABLED: "false"
-      REDIS_ENABLED: "false"
-      CACHE_LOCAL_ENABLED: "true"
-      CACHE_LOCAL_TTL: "86400"
-      # Webhook global dimatikan — webhook dikonfigurasi per instance
-      WEBHOOK_GLOBAL_ENABLED: "false"
-      DEL_INSTANCE: "false"
-      TZ: Asia/Jakarta
-    volumes:
-      - evolution_instances:/evolution/instances
-    # Evolution terisolasi murni di internal network docker (tidak diekspos ke publik)
-    # ports:
-    #   - "8091:8080"
-
-  # ─── wa-ticketing ─────────────────────────────────────────────────────────
-  wati:
-    image: ghcr.io/dedykurniadi/wa-ticketing:latest
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-      evolution:
-        condition: service_started
     environment:
       APP_PORT: "8080"
       APP_ENV: prod
-      APP_TIMEZONE: Asia/Jakarta
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Jakarta}
       MEDIA_DIR: /data/media
-      # Pakai nama service "postgres" sebagai hostname internal
-      DATABASE_URL: postgres://wa:${POSTGRES_PASSWORD}@postgres:5432/wa_ticketing?sslmode=disable
-      # Pakai nama service "evolution" sebagai hostname internal
-      EVOLUTION_BASE_URL: http://evolution:8080
-      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
-      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-}
-      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
-      WEBHOOK_URL: http://wati:8080/webhook/evolution
+      DATABASE_URL: postgres://wa:${POSTGRES_PASSWORD}@postgres:5432/wa_ticketing_wm?sslmode=disable
+      EVOLUTION_INSTANCE: ${WA_INSTANCE_NAME:-wati-wm}
       SEND_ENABLED: ${SEND_ENABLED:-false}
-      APP_MODE: ${APP_MODE:-business}
+      APP_MODE: ${APP_MODE:-personal}
+      SELF_JIDS: ${SELF_JIDS:-}
       # AI (opsional — kosongkan jika tidak dipakai)
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
     volumes:
-      - media:/data/media
+      - media_wm:/data/media
     ports:
-      - "8090:8080"   # Diarahkan Cloudflare tunnel wa.domain.com (localhost:8090)
-
-  # ─── wa-ticketing 2 (Opsional: Service Kedua / Nomor WA Lain) ─────────────
-  # Untuk mengaktifkan instance kedua: uncomment blok service ini & volume media2.
-  # wati2:
-  #   image: ghcr.io/dedykurniadi/wa-ticketing:latest
-  #   restart: unless-stopped
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #     evolution:
-  #       condition: service_started
-  #   environment:
-  #     APP_PORT: "8080"
-  #     APP_ENV: prod
-  #     APP_TIMEZONE: Asia/Jakarta
-  #     MEDIA_DIR: /data/media2
-  #     # Gunakan database terpisah di postgres yang sama (cth: wa_ticketing2)
-  #     DATABASE_URL: postgres://wa:${POSTGRES_PASSWORD}@postgres:5432/wa_ticketing2?sslmode=disable
-  #     EVOLUTION_BASE_URL: http://evolution:8080
-  #     EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
-  #     EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE2:-}
-  #     WEBHOOK_SECRET: ${WEBHOOK_SECRET2}
-  #     WEBHOOK_URL: http://wati2:8080/webhook/evolution
-  #     SEND_ENABLED: ${SEND_ENABLED2:-false}
-  #     APP_MODE: ${APP_MODE2:-personal}
-  #     AI_BASE_URL: ${AI_BASE_URL2:-}
-  #     AI_API_KEY: ${AI_API_KEY2:-}
-  #     AI_MODEL: ${AI_MODEL2:-}
-  #   volumes:
-  #     - media2:/data/media2
-  #   ports:
-  #     - "8092:8080"   # Diarahkan Cloudflare tunnel wa2.domain.com (localhost:8092)
+      - "${APP_PORT:-8095}:8080"
 
 volumes:
-  pgdata:
-  evolution_instances:
-  media:
-  # media2:
+  pgdata_wm:
+  media_wm:
