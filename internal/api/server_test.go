@@ -19,6 +19,7 @@ import (
 
 	"wa-ticketing/internal/auth"
 	"wa-ticketing/internal/gateway"
+	"wa-ticketing/internal/logbuf"
 	"wa-ticketing/internal/model"
 	"wa-ticketing/internal/realtime"
 	"wa-ticketing/internal/wabackup"
@@ -1510,5 +1511,37 @@ func TestAdminSystemStatus(t *testing.T) {
 	}
 	if out.Mode != "business" || out.Database.Messages != 42 || out.Stats.Date != "2026-12-01" || len(out.Calendar) != 1 {
 		t.Fatalf("isi system status tidak sesuai: %+v", out)
+	}
+}
+
+func TestAdminSystemLogs(t *testing.T) {
+	e := newEnv(t)
+	c := e.login(t) // role cs
+
+	if w := e.req("GET", "/api/admin/system/logs", "", c); w.Code != http.StatusForbidden {
+		t.Fatalf("cs akses system logs: %d, want 403", w.Code)
+	}
+
+	e.store.agent.Role = model.RoleAdmin
+	e.sv.LogRecent = func(limit int, level string) []logbuf.Entry {
+		return []logbuf.Entry{
+			{Time: time.Now().UTC(), Level: "WARN", Msg: "contoh warning", Attrs: map[string]any{"k": limit}},
+		}
+	}
+
+	w := e.req("GET", "/api/admin/system/logs?limit=50&level=warn", "", c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("admin system logs: %d %s", w.Code, w.Body)
+	}
+	var out struct {
+		Entries []logbuf.Entry `json:"entries"`
+		Limit   int            `json:"limit"`
+		Level   string         `json:"level"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode system logs: %v", err)
+	}
+	if out.Limit != 50 || out.Level != "WARN" || len(out.Entries) != 1 || out.Entries[0].Msg != "contoh warning" {
+		t.Fatalf("isi system logs tidak sesuai: %+v", out)
 	}
 }

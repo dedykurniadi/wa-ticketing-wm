@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"wa-ticketing/internal/logbuf"
 	"wa-ticketing/internal/model"
 )
 
@@ -159,5 +161,36 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request, _ *m
 		"media":             mediaOut,
 		"stats":             daily,
 		"calendar":          calDays,
+	})
+}
+
+func (s *Server) handleSystemLogs(w http.ResponseWriter, r *http.Request, _ *model.Agent) {
+	limit := 100
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			if n > 300 {
+				n = 300
+			}
+			limit = n
+		}
+	}
+	level := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("level")))
+	switch level {
+	case "", "INFO", "WARN", "ERROR", "DEBUG":
+	default:
+		level = ""
+	}
+
+	entries := []logbuf.Entry{}
+	if s.LogRecent != nil {
+		if got := s.LogRecent(limit, level); got != nil {
+			entries = got
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"entries": entries,
+		"limit":   limit,
+		"level":   level,
 	})
 }

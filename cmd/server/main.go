@@ -20,6 +20,7 @@ import (
 	"wa-ticketing/internal/config"
 	"wa-ticketing/internal/fetch"
 	"wa-ticketing/internal/gateway"
+	"wa-ticketing/internal/logbuf"
 	"wa-ticketing/internal/media"
 	"wa-ticketing/internal/model"
 	"wa-ticketing/internal/realtime"
@@ -36,16 +37,17 @@ const usage = `Perintah:
   server import-wa --file msgstore.db.crypt15 ...   impor history dari backup WhatsApp (lihat --help)`
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	logBuf := logbuf.New(slog.NewJSONHandler(os.Stdout, nil), 300)
+	log := slog.New(logBuf)
 	slog.SetDefault(log)
 
-	if err := run(log); err != nil {
+	if err := run(log, logBuf); err != nil {
 		log.Error("server berhenti dengan error", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger) error {
+func run(log *slog.Logger, logBuf *logbuf.Buffer) error {
 	cmd := ""
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
@@ -290,6 +292,7 @@ func run(log *slog.Logger) error {
 		Mode:          cfg.Mode,
 		StartedAt:     time.Now(),
 		WebhookStats:  webhookStats,
+		LogRecent:     logBuf.Recent,
 	}).Routes(mux)
 
 	static := http.FileServerFS(web.FS)

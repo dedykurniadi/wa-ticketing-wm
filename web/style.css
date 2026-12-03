@@ -1109,6 +1109,32 @@ dialog#chpass-dlg { width: min(400px, 94vw); }
 .sys-cal-box .cal-head button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
 .sys-cal-box .cal-day.sel-day { outline: 2px solid var(--accent); outline-offset: -1px; font-weight: 600; }
 
+/* Log Server di Dashboard Status Sistem */
+.sys-log-card .sys-card-head { flex-wrap: wrap; gap: 10px; }
+.sys-log-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sys-log-select, .sys-log-search {
+  background: var(--input); color: var(--text); border: 1px solid var(--line);
+  border-radius: 7px; padding: 4px 8px; font-size: 12px; outline: none;
+}
+.sys-log-search { min-width: 170px; }
+.sys-log-select:focus, .sys-log-search:focus { border-color: var(--accent); }
+.sys-log-list {
+  background: var(--panel-head); border: 1px solid var(--line); border-radius: 8px;
+  max-height: 320px; overflow-y: auto; padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px; line-height: 1.45; display: flex; flex-direction: column; gap: 4px;
+}
+.sys-log-empty { color: var(--muted); padding: 12px 4px; text-align: center; }
+.sys-log-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; border-bottom: 1px dashed rgba(128,128,128,.16); padding-bottom: 3px; }
+.sys-log-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.sys-log-time { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+.sys-log-lvl { font-size: 10.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; flex: none; }
+.sys-log-lvl.info { background: rgba(59,130,246,.16); color: #60a5fa; }
+.sys-log-lvl.warn { background: rgba(245,158,11,.18); color: #fbbf24; }
+.sys-log-lvl.err { background: rgba(239,68,68,.18); color: #f87171; }
+.sys-log-msg { color: var(--text); font-weight: 500; word-break: break-word; }
+.sys-log-attrs { color: var(--muted); word-break: break-all; }
+
 /* Settings Sub-stages */
 .settings-sub-stage { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--panel-head); }
 .settings-stage-head { display: flex; align-items: center; gap: 14px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }

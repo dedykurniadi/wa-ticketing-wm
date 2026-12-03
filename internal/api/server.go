@@ -19,6 +19,7 @@ import (
 
 	"wa-ticketing/internal/auth"
 	"wa-ticketing/internal/gateway"
+	"wa-ticketing/internal/logbuf"
 	"wa-ticketing/internal/media"
 	"wa-ticketing/internal/model"
 	"wa-ticketing/internal/realtime"
@@ -129,6 +130,7 @@ type Server struct {
 	Mode         string   // "business" (default) atau "personal": personal tidak mendaftarkan rute tiket/layanan/laporan
 	StartedAt    time.Time
 	WebhookStats func() (time.Time, string)
+	LogRecent    func(limit int, level string) []logbuf.Entry
 
 	aiMu   sync.Mutex
 	aiLast map[int64]time.Time
@@ -230,6 +232,7 @@ func (s *Server) Routes(base *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/import-wa/status", s.authed(s.onlyRoles(s.handleAdminImportWAStatus, model.RoleAdmin)))
 	mux.HandleFunc("POST /api/admin/import-wa/cancel", s.authed(s.onlyRoles(s.handleAdminImportWACancel, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/admin/system/status", s.authed(s.onlyRoles(s.handleSystemStatus, model.RoleAdmin)))
+	mux.HandleFunc("GET /api/admin/system/logs", s.authed(s.onlyRoles(s.handleSystemLogs, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/admin/whatsapp/instances", s.authed(s.onlyRoles(s.handleListWhatsAppInstances, model.RoleAdmin)))
 	mux.HandleFunc("POST /api/admin/whatsapp/instances", s.authed(s.onlyRoles(s.handleCreateWhatsAppInstance, model.RoleAdmin)))
 	mux.HandleFunc("GET /api/admin/whatsapp/instances/{name}/qr", s.authed(s.onlyRoles(s.handleGetWhatsAppInstanceQR, model.RoleAdmin)))

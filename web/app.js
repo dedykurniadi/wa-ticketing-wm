@@ -4679,7 +4679,7 @@ $('#import-cancel-btn').addEventListener('click', async () => {
 });
 
 // ---------- dashboard status sistem (admin di #settings-stage-empty) ----------
-const sysStatus = { date: '', month: '', timer: null, loading: false, data: null };
+const sysStatus = { date: '', month: '', timer: null, loading: false, data: null, logs: [], logLevel: '', logQuery: '' };
 
 function fmtBytes(n) {
   const b = Number(n || 0);
@@ -4895,7 +4895,106 @@ function renderSystemStatus(d) {
         sysKV('Kirim Pesan (SEND_ENABLED)', d.send_enabled ? 'Aktif' : 'Nonaktif'),
         sysKV('Read Receipt Mode', readLabel),
         sysKV('Unread Mode', unreadLabel))),
+    renderSystemLogsCard(),
   );
+  renderSystemLogRows();
+}
+
+function fmtLogTime(iso) {
+  if (!iso) return '-';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return String(iso);
+  return dt.toLocaleTimeString('id-ID', { hour12: false });
+}
+
+function fmtLogAttrs(attrs) {
+  if (!attrs || typeof attrs !== 'object') return '';
+  const parts = [];
+  for (const [k, v] of Object.entries(attrs)) {
+    const val = typeof v === 'string' ? v : JSON.stringify(v);
+    parts.push(`${k}=${val}`);
+  }
+  return parts.join(' ');
+}
+
+function renderSystemLogsCard() {
+  const lvlSel = el('select', {
+    class: 'sys-log-select',
+    onchange: (e) => {
+      sysStatus.logLevel = e.target.value;
+      loadSystemLogs();
+    },
+  },
+    el('option', { value: '' }, 'Semua Level'),
+    el('option', { value: 'INFO' }, 'INFO'),
+    el('option', { value: 'WARN' }, 'WARN'),
+    el('option', { value: 'ERROR' }, 'ERROR'),
+  );
+  lvlSel.value = sysStatus.logLevel || '';
+
+  const searchInp = el('input', {
+    id: 'sys-log-search',
+    type: 'search',
+    class: 'sys-log-search',
+    placeholder: 'Filter teks log...',
+    value: sysStatus.logQuery || '',
+    oninput: (e) => {
+      sysStatus.logQuery = e.target.value;
+      renderSystemLogRows();
+    },
+  });
+
+  return el('div', { class: 'sys-card sys-log-card' },
+    el('div', { class: 'sys-card-head' },
+      el('span', { class: 'sys-card-title' }, 'Log Server'),
+      el('div', { class: 'sys-log-controls' },
+        lvlSel,
+        searchInp,
+        el('span', { id: 'sys-log-count', class: 'sys-badge muted' }, '0 baris'))),
+    el('div', { id: 'sys-log-list', class: 'sys-log-list' }));
+}
+
+function renderSystemLogRows() {
+  const list = $('#sys-log-list');
+  const countEl = $('#sys-log-count');
+  if (!list) return;
+
+  const q = (sysStatus.logQuery || '').trim().toLowerCase();
+  const rows = (sysStatus.logs || []).filter((e) => {
+    if (!q) return true;
+    const hay = `${e.level || ''} ${e.msg || ''} ${fmtLogAttrs(e.attrs)}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (countEl) countEl.textContent = `${rows.length} baris`;
+  if (!rows.length) {
+    list.replaceChildren(el('div', { class: 'sys-log-empty' }, 'Belum ada log yang cocok.'));
+    return;
+  }
+
+  list.replaceChildren(...rows.map((e) => {
+    const lvl = (e.level || 'INFO').toUpperCase();
+    const lvlCls = lvl === 'ERROR' ? 'err' : (lvl === 'WARN' ? 'warn' : 'info');
+    const attrText = fmtLogAttrs(e.attrs);
+    return el('div', { class: 'sys-log-row' },
+      el('span', { class: 'sys-log-time' }, fmtLogTime(e.time)),
+      el('span', { class: 'sys-log-lvl ' + lvlCls }, lvl),
+      el('span', { class: 'sys-log-msg' }, e.msg || ''),
+      attrText ? el('span', { class: 'sys-log-attrs' }, attrText) : null);
+  }));
+}
+
+async function loadSystemLogs() {
+  if (!isAdmin()) return;
+  try {
+    const qs = new URLSearchParams({ limit: '150' });
+    if (sysStatus.logLevel) qs.set('level', sysStatus.logLevel);
+    const res = await api('/api/admin/system/logs?' + qs.toString());
+    sysStatus.logs = res.entries || [];
+    renderSystemLogRows();
+  } catch (err) {
+    toast(err.message || 'Gagal memuat log server');
+  }
 }
 
 async function loadSystemStatus(silent = false) {
@@ -4903,9 +5002,22 @@ async function loadSystemStatus(silent = false) {
   sysStatus.loading = true;
   try {
     const q = sysStatus.date ? '?date=' + encodeURIComponent(sysStatus.date) : '';
-    const d = await api('/api/admin/system/status' + q);
+    const lq = new URLSearchParams({ limit: '150' });
+    if (sysStatus.logLevel) lq.set('level', sysStatus.logLevel);
+    const [d, logRes] = await Promise.all([
+      api('/api/admin/system/status' + q),
+      api('/api/admin/system/logs?' + lq.toString()).catch(() => null),
+    ]);
+    if (logRes && Array.isArray(logRes.entries)) {
+      sysStatus.logs = logRes.entries;
+    }
     if (state.tab === 'settings' && !state.currentSettingsStage && isAdmin()) {
-      renderSystemStatus(d);
+      const searchFocused = document.activeElement && document.activeElement.id === 'sys-log-search';
+      if (searchFocused) {
+        renderSystemLogRows();
+      } else {
+        renderSystemStatus(d);
+      }
     }
   } catch (err) {
     if (!silent) toast(err.message || 'Gagal memuat status sistem');
