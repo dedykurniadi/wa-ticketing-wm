@@ -270,7 +270,7 @@ func (s *Store) UnreadIncomingForWA(ctx context.Context, chatID int64) (chatJID 
 	rows, err := s.Pool.Query(ctx, `
 		SELECT id, wa_message_id
 		FROM messages
-		WHERE chat_id = $1 AND NOT from_me AND deleted_at IS NULL AND id > $2 AND wa_message_id != ''
+		WHERE chat_id = $1 AND NOT from_me AND deleted_at IS NULL AND msg_type <> 'system' AND id > $2 AND wa_message_id != ''
 		ORDER BY id DESC
 		LIMIT 50`, chatID, waReadID)
 	if err != nil {

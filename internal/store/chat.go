@@ -39,7 +39,7 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 		       COALESCE(lm.mentioned_jids, '{}'::text[]),
 		       COALESCE((
 		           SELECT count(*)::int FROM messages um
-		           WHERE um.chat_id = c.id AND NOT um.from_me AND um.deleted_at IS NULL
+		           WHERE um.chat_id = c.id AND NOT um.from_me AND um.deleted_at IS NULL AND um.msg_type <> 'system'
 		             AND um.id > CASE
 		                 WHEN umode.mode = 'per_agent'
 		                 THEN COALESCE(cr.last_read_id, c.shared_read_id)
@@ -48,7 +48,7 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 		       ), 0),
 		       COALESCE((
 		           SELECT count(*)::int FROM messages wu
-		           WHERE wu.chat_id = c.id AND NOT wu.from_me AND wu.deleted_at IS NULL
+		           WHERE wu.chat_id = c.id AND NOT wu.from_me AND wu.deleted_at IS NULL AND wu.msg_type <> 'system'
 		             AND wu.id > GREATEST(
 		                 c.wa_read_id,
 		                 COALESCE((SELECT max(fm.id) FROM messages fm WHERE fm.chat_id = c.id AND fm.from_me), 0)

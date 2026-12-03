@@ -345,6 +345,7 @@ function chatTitle(c) {
 }
 
 function previewText(c) {
+  if (c.last_type === 'system') return (c.last_body || '').replace(/\s+/g, ' ');
   const label = TYPE_LABEL[c.last_type];
   let t = c.last_body ? c.last_body : (label || (c.last_type && c.last_type !== 'text' ? c.last_type : ''));
   if (label && c.last_body) t = label + ': ' + c.last_body;
@@ -1502,7 +1503,7 @@ function chatMessagesEndpoint() {
 }
 
 function isUnreadMsg(m) {
-  return !state.roTicket && !isNOC() && !m.from_me && !m.ctx && !m.deleted_at && m.id > (state.curWAReadID || 0);
+  return !state.roTicket && !isNOC() && !m.from_me && !m.ctx && !m.deleted_at && m.type !== 'system' && m.id > (state.curWAReadID || 0);
 }
 
 function advanceWAReadID(candidate) {
@@ -2055,6 +2056,11 @@ function makeBubble(m, bodyText, metaTimeEls, isOriginal = false, whoEl = null, 
 }
 
 function renderMsg(m, first) {
+  if (m.type === 'system') {
+    const actor = m.sender_name || (m.sender_jid ? '+' + jidNumber(m.sender_jid) : '');
+    const txt = (actor ? actor + ' ' : '') + (m.body || '');
+    return el('div', { class: 'sys-msg', 'data-id': m.id, title: msgTime(m.sent_at) }, txt);
+  }
   const hl = state.msgHighlight;
   const quote = quoteNode(m, hl);
   const media = mediaNode(m, stickIfPinned, hl);

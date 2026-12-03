@@ -104,6 +104,18 @@ func (g *WhatsmeowGateway) handleRawEvent(rawEvt any) {
 			})
 		}
 
+	case *events.Picture:
+		if evt.JID.Server != types.GroupServer {
+			return
+		}
+		g.emitGroupPictureEvent(evt)
+
+	case *events.GroupInfo:
+		g.emitGroupInfoEvents(evt)
+
+	case *events.JoinedGroup:
+		g.emitJoinedGroupEvent(evt)
+
 	case *events.HistorySync:
 		if evt.Data == nil {
 			return
@@ -127,6 +139,9 @@ func (g *WhatsmeowGateway) handleRawEvent(rawEvt any) {
 					continue
 				}
 				m, ok := g.parseWAMessage(context.Background(), info.Info, info.Message)
+				if !ok && chatJID.Server == types.GroupServer {
+					m, ok = g.parseHistoryStub(context.Background(), chatJID, conv.GetName(), info.Info, hm.GetMessage().GetMessageStubType().String(), hm.GetMessage().GetMessageStubParameters())
+				}
 				if ok && m.DeleteTargetWAID == "" {
 					if m.ChatType == ChatGroup && m.ChatName == "" && conv.GetName() != "" {
 						m.ChatName = conv.GetName()
@@ -435,4 +450,224 @@ func summarizeQuoted(qm *waE2E.Message) (string, string) {
 	default:
 		return "text", ""
 	}
+}
+
+func (g *WhatsmeowGateway) makeSystemMsg(groupJID types.JID, groupName, actorJID, waID, body string, ts time.Time) Message {
+	if ts.IsZero() {
+		ts = time.Now().UTC()
+	}
+	return Message{
+		ChatJID:     groupJID.ToNonAD().String(),
+		ChatType:    ChatGroup,
+		ChatName:    groupName,
+		WAMessageID: waID,
+		FromMe:      false,
+		SenderJID:   actorJID,
+		Type:        "system",
+		Body:        body,
+		SentAt:      ts.UTC(),
+		Raw:         json.RawMessage(`{"source":"whatsmeow_system"}`),
+	}
+}
+
+func (g *WhatsmeowGateway) formatJIDList(ctx context.Context, jids []types.JID) string {
+	parts := make([]string, 0, len(jids))
+	for _, j := range jids {
+		pref := g.resolvePreferredJID(ctx, j, types.EmptyJID)
+		if p := PhoneFromJID(pref); p != "" {
+			parts = append(parts, "+"+p)
+		} else if pref != "" {
+			parts = append(parts, pref)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (g *WhatsmeowGateway) emitGroupPictureEvent(evt *events.Picture) {
+	ctx := context.Background()
+	actor := ""
+	if !evt.Author.IsEmpty() {
+		actor = g.resolvePreferredJID(ctx, evt.Author, types.EmptyJID)
+	}
+	body := "mengubah ikon grup"
+	if evt.Remove {
+		body = "menghapus ikon grup"
+	}
+	waID := fmt.Sprintf("sys:pic:%d:%s", evt.Timestamp.UnixNano(), evt.PictureID)
+	if g.OnEvent != nil {
+		g.OnEvent(&Event{
+			Name:     "groups.update",
+			Instance: g.ActiveInstance(),
+			Messages: []Message{g.makeSystemMsg(evt.JID, "", actor, waID, body, evt.Timestamp)},
+		})
+	}
+	if g.OnSync != nil {
+		g.OnSync("groups.update")
+	}
+}
+
+func (g *WhatsmeowGateway) emitGroupInfoEvents(evt *events.GroupInfo) {
+	ctx := context.Background()
+	var actorJID types.JID
+	var actorPN types.JID
+	if evt.Sender != nil {
+		actorJID = *evt.Sender
+	}
+	if evt.SenderPN != nil {
+		actorPN = *evt.SenderPN
+	}
+	actor := ""
+	if !actorJID.IsEmpty() || !actorPN.IsEmpty() {
+		actor = g.resolvePreferredJID(ctx, actorJID, actorPN)
+	}
+	ts := evt.Timestamp
+	if ts.IsZero() {
+		ts = time.Now().UTC()
+	}
+	var msgs []Message
+	add := func(kind, body string) {
+		waID := fmt.Sprintf("sys:grp:%d:%s", ts.UnixNano(), kind)
+		msgs = append(msgs, g.makeSystemMsg(evt.JID, "", actor, waID, body, ts))
+	}
+
+	if evt.Name != nil {
+		add("name", fmt.Sprintf("mengubah nama grup menjadi %q", evt.Name.Name))
+	}
+	if evt.Topic != nil {
+		if evt.Topic.TopicDeleted || evt.Topic.Topic == "" {
+			add("topic", "menghapus deskripsi grup")
+		} else {
+			add("topic", "mengubah deskripsi grup")
+		}
+	}
+	if evt.Locked != nil {
+		if evt.Locked.IsLocked {
+			add("locked", "mengatur hanya admin yang dapat mengedit info grup")
+		} else {
+			add("locked", "mengatur semua anggota dapat mengedit info grup")
+		}
+	}
+	if evt.Announce != nil {
+		if evt.Announce.IsAnnounce {
+			add("announce", "mengatur hanya admin yang dapat mengirim pesan")
+		} else {
+			add("announce", "mengatur semua anggota dapat mengirim pesan")
+		}
+	}
+	if evt.Ephemeral != nil {
+		if evt.Ephemeral.IsEphemeral {
+			add("ephemeral", "mengaktifkan pesan sementara")
+		} else {
+			add("ephemeral", "mematikan pesan sementara")
+		}
+	}
+	if len(evt.Join) > 0 {
+		who := g.formatJIDList(ctx, evt.Join)
+		if evt.JoinReason == "invite" {
+			add("join", "bergabung melalui tautan undangan: "+who)
+		} else {
+			add("join", "menambahkan "+who)
+		}
+	}
+	if len(evt.Leave) > 0 {
+		who := g.formatJIDList(ctx, evt.Leave)
+		if len(evt.Leave) == 1 && actor != "" && g.resolvePreferredJID(ctx, evt.Leave[0], types.EmptyJID) == actor {
+			add("leave", "keluar dari grup")
+		} else {
+			add("leave", "mengeluarkan "+who)
+		}
+	}
+	if len(evt.Promote) > 0 {
+		add("promote", "menjadikan "+g.formatJIDList(ctx, evt.Promote)+" sebagai admin")
+	}
+	if len(evt.Demote) > 0 {
+		add("demote", "mencabut status admin "+g.formatJIDList(ctx, evt.Demote))
+	}
+
+	if len(msgs) > 0 && g.OnEvent != nil {
+		g.OnEvent(&Event{
+			Name:     "groups.update",
+			Instance: g.ActiveInstance(),
+			Messages: msgs,
+		})
+	}
+	if g.OnSync != nil {
+		g.OnSync("groups.update")
+	}
+}
+
+func (g *WhatsmeowGateway) emitJoinedGroupEvent(evt *events.JoinedGroup) {
+	ctx := context.Background()
+	var actorJID, actorPN types.JID
+	if evt.Sender != nil {
+		actorJID = *evt.Sender
+	}
+	if evt.SenderPN != nil {
+		actorPN = *evt.SenderPN
+	}
+	actor := ""
+	if !actorJID.IsEmpty() || !actorPN.IsEmpty() {
+		actor = g.resolvePreferredJID(ctx, actorJID, actorPN)
+	}
+	ts := evt.GroupCreated
+	if ts.IsZero() {
+		ts = time.Now().UTC()
+	}
+	body := "bergabung ke grup"
+	if evt.Type == "new" {
+		body = fmt.Sprintf("membuat grup %q", evt.Name)
+	} else if evt.Reason == "invite" {
+		body = "bergabung ke grup melalui tautan undangan"
+	}
+	waID := fmt.Sprintf("sys:joined:%d", ts.UnixNano())
+	if g.OnEvent != nil {
+		g.OnEvent(&Event{
+			Name:     "groups.upsert",
+			Instance: g.ActiveInstance(),
+			Messages: []Message{g.makeSystemMsg(evt.JID, evt.Name, actor, waID, body, ts)},
+		})
+	}
+	if g.OnSync != nil {
+		g.OnSync("groups.upsert")
+	}
+}
+
+func (g *WhatsmeowGateway) parseHistoryStub(ctx context.Context, groupJID types.JID, groupName string, info types.MessageInfo, stubType string, params []string) (Message, bool) {
+	if info.ID == "" || stubType == "" || stubType == "UNKNOWN" {
+		return Message{}, false
+	}
+	actor := ""
+	if !info.Sender.IsEmpty() || !info.SenderAlt.IsEmpty() {
+		actor = g.resolvePreferredJID(ctx, info.Sender, info.SenderAlt)
+	}
+	var body string
+	switch stubType {
+	case "GROUP_CHANGE_ICON":
+		body = "mengubah ikon grup"
+	case "GROUP_CHANGE_SUBJECT":
+		if len(params) > 0 && params[0] != "" {
+			body = fmt.Sprintf("mengubah nama grup menjadi %q", params[0])
+		} else {
+			body = "mengubah nama grup"
+		}
+	case "GROUP_CHANGE_DESCRIPTION":
+		body = "mengubah deskripsi grup"
+	case "GROUP_PARTICIPANT_ADD", "GROUP_PARTICIPANT_INVITE":
+		body = "menambahkan anggota ke grup"
+	case "GROUP_PARTICIPANT_LEAVE":
+		body = "keluar dari grup"
+	case "GROUP_PARTICIPANT_REMOVE":
+		body = "mengeluarkan anggota dari grup"
+	case "GROUP_PARTICIPANT_PROMOTE":
+		body = "menjadikan anggota sebagai admin"
+	case "GROUP_PARTICIPANT_DEMOTE":
+		body = "mencabut status admin anggota"
+	case "GROUP_CHANGE_ANNOUNCE":
+		body = "mengubah setelan pengiriman pesan grup"
+	case "GROUP_CHANGE_RESTRICT":
+		body = "mengubah setelan edit info grup"
+	default:
+		return Message{}, false
+	}
+	return g.makeSystemMsg(groupJID, groupName, actor, string(info.ID), body, info.Timestamp), true
 }
