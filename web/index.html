@@ -37,7 +37,7 @@
       <img id="nav-my-avatar" class="nav-avatar-img" src="/avatars/lion.svg" alt="Avatar">
     </button>
     <div id="nav-logo" class="nav-logo">
-      <img src="/logo.png" alt="Logo">
+      <img id="nav-logo-img" src="/favicon.svg" alt="Logo">
     </div>
   </nav>
   <aside id="sidebar">
@@ -683,6 +683,18 @@
         <option value="off">Nonaktif (jangan kirim centang biru ke WA)</option>
       </select>
     </label>
+    <div class="set-logo-group">
+      <span class="set-logo-lbl">Logo Navigasi (nav-logo)</span>
+      <div class="set-logo-row">
+        <img id="set-logo-preview" src="/favicon.svg" alt="Preview Logo">
+        <input id="set-logo" type="text" placeholder="Default: Logo WATI (/favicon.svg)" autocomplete="off">
+      </div>
+      <div class="set-logo-actions">
+        <input id="set-logo-file" type="file" accept="image/*" hidden>
+        <button id="set-logo-pick" type="button">Pilih Gambar</button>
+        <button id="set-logo-reset" type="button">Default WATI</button>
+      </div>
+    </div>
     <p id="set-send-note" class="hint" hidden>Catatan: <code>SEND_ENABLED</code> sedang nonaktif, jadi pengiriman centang biru ke WhatsApp ikut ditahan untuk pengaman.</p>
     <p id="set-error" class="error" role="alert"></p>
     <div class="dlg-actions">

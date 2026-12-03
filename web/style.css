@@ -128,8 +128,17 @@ button.link { background: none; border: 0; color: var(--accent-dark); padding: 6
   margin-top: auto; padding: 6px 0 2px; display: flex; align-items: center; justify-content: center;
 }
 .nav-logo img {
-  width: 60px; height: 60px; object-fit: contain; display: block;
+  width: 60px; height: 60px; object-fit: contain; display: block; border-radius: 12px;
 }
+.set-logo-group { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.set-logo-lbl { font-size: 13px; color: var(--muted); }
+.set-logo-row { display: flex; align-items: center; gap: 10px; }
+.set-logo-row img {
+  width: 40px; height: 40px; object-fit: contain; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel-head); flex: none;
+}
+.set-logo-row input { flex: 1; min-width: 0; }
+.set-logo-actions { display: flex; gap: 8px; }
 #sidebar {
   width: 31%; min-width: 300px; max-width: 440px; border-right: 1px solid var(--line);
   display: flex; flex-direction: column; background: var(--panel);

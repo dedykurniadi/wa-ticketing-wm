@@ -161,6 +161,7 @@ type MessageHit struct {
 type AppSettings struct {
 	UnreadMode      string `json:"unread_mode"`       // shared | per_agent
 	ReadReceiptMode string `json:"read_receipt_mode"` // on_reply | on_open | off
+	NavLogo         string `json:"nav_logo"`          // kosong = default logo WATI (/favicon.svg)
 }
 
 // ReadMessageKey mengidentifikasi satu pesan masuk yang perlu ditandai dibaca di WhatsApp.

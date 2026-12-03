@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -39,14 +40,31 @@ func (s *Store) GetSettings(ctx context.Context) (model.AppSettings, error) {
 			if v == "on_reply" || v == "on_open" || v == "off" {
 				out.ReadReceiptMode = v
 			}
+		case "nav_logo":
+			out.NavLogo = v
 		}
 	}
 	return out, rows.Err()
 }
 
+func validNavLogo(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 512*1024 {
+		return false
+	}
+	return strings.HasPrefix(s, "/") ||
+		strings.HasPrefix(s, "https://") ||
+		strings.HasPrefix(s, "http://") ||
+		strings.HasPrefix(s, "data:image/")
+}
+
 func (s *Store) SaveSettings(ctx context.Context, agentID int64, in model.AppSettings) (model.AppSettings, error) {
+	in.NavLogo = strings.TrimSpace(in.NavLogo)
 	if (in.UnreadMode != "shared" && in.UnreadMode != "per_agent") ||
-		(in.ReadReceiptMode != "on_reply" && in.ReadReceiptMode != "on_open" && in.ReadReceiptMode != "off") {
+		(in.ReadReceiptMode != "on_reply" && in.ReadReceiptMode != "on_open" && in.ReadReceiptMode != "off") ||
+		!validNavLogo(in.NavLogo) {
 		return model.AppSettings{}, model.ErrBadSettings
 	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
@@ -58,6 +76,7 @@ func (s *Store) SaveSettings(ctx context.Context, agentID int64, in model.AppSet
 	for _, kv := range [][2]string{
 		{"unread_mode", in.UnreadMode},
 		{"read_receipt_mode", in.ReadReceiptMode},
+		{"nav_logo", in.NavLogo},
 	} {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO app_settings (key, value, updated_by, updated_at)

@@ -570,11 +570,16 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, _ *model.A
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request, a *model.Agent) {
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request, a *model.Agent) {
+	navLogo := ""
+	if st, err := s.Store.GetSettings(r.Context()); err == nil {
+		navLogo = st.NavLogo
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": a.ID, "username": a.Username, "name": a.Name, "role": a.Role,
 		"avatar_url": a.AvatarURL,
 		"timezone":   s.Loc.String(),
+		"nav_logo":   navLogo,
 	})
 }
 

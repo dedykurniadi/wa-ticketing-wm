@@ -4535,6 +4535,78 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- pengaturan sistem (admin) ----------
+const DEFAULT_NAV_LOGO = '/favicon.svg';
+
+function applyNavLogo(url) {
+  const img = $('#nav-logo-img');
+  if (!img) return;
+  const val = String(url || '').trim() || DEFAULT_NAV_LOGO;
+  img.onerror = () => {
+    if (img.getAttribute('src') !== DEFAULT_NAV_LOGO) img.src = DEFAULT_NAV_LOGO;
+  };
+  img.src = val;
+}
+
+function setLogoPreview(url) {
+  const prev = $('#set-logo-preview');
+  if (!prev) return;
+  const val = String(url || '').trim() || DEFAULT_NAV_LOGO;
+  prev.onerror = () => {
+    if (prev.getAttribute('src') !== DEFAULT_NAV_LOGO) prev.src = DEFAULT_NAV_LOGO;
+  };
+  prev.src = val;
+}
+
+function readLogoFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    if (file.type === 'image/svg+xml' || file.size <= 150 * 1024) {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(new Error('Gagal membaca gambar'));
+      fr.readAsDataURL(file);
+      return;
+    }
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const maxDim = 256;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round((img.width || maxDim) * scale));
+      const h = Math.max(1, Math.round((img.height || maxDim) * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('File bukan gambar yang valid'));
+    };
+    img.src = objUrl;
+  });
+}
+
+$('#set-logo').addEventListener('input', (e) => setLogoPreview(e.target.value));
+$('#set-logo-pick').addEventListener('click', () => $('#set-logo-file').click());
+$('#set-logo-reset').addEventListener('click', () => {
+  $('#set-logo').value = '';
+  setLogoPreview('');
+});
+$('#set-logo-file').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const dataUrl = await readLogoFileAsDataURL(file);
+    $('#set-logo').value = dataUrl;
+    setLogoPreview(dataUrl);
+  } catch (err) {
+    $('#set-error').textContent = err.message || 'Gagal memuat gambar';
+  }
+});
+
 $('#settings-btn').addEventListener('click', async () => {
   $('#set-error').textContent = '';
   $('#set-send-note').hidden = !!(state.features && state.features.send);
@@ -4543,6 +4615,8 @@ $('#settings-btn').addEventListener('click', async () => {
     const st = await api('/api/settings');
     $('#set-unread').value = st.unread_mode || 'shared';
     $('#set-receipt').value = st.read_receipt_mode || 'on_reply';
+    $('#set-logo').value = st.nav_logo || '';
+    setLogoPreview(st.nav_logo || '');
   } catch (err) { $('#set-error').textContent = err.message; }
 });
 $('#set-cancel').addEventListener('click', () => $('#setdlg').close());
@@ -4552,13 +4626,15 @@ $('#setform').addEventListener('submit', async (e) => {
   btn.disabled = true;
   $('#set-error').textContent = '';
   try {
-    await api('/api/settings', {
+    const saved = await api('/api/settings', {
       method: 'PUT',
       body: {
         unread_mode: $('#set-unread').value,
         read_receipt_mode: $('#set-receipt').value,
+        nav_logo: $('#set-logo').value.trim(),
       },
     });
+    applyNavLogo(saved && saved.nav_logo);
     $('#setdlg').close();
     toast('Pengaturan disimpan');
     loadChats().catch(() => {});
@@ -5745,6 +5821,7 @@ async function boot() {
     return;
   }
   initFmt();
+  applyNavLogo(state.me && state.me.nav_logo);
   updateAllMyAvatars();
   $('#login-view').hidden = true;
   $('#app').hidden = false;
