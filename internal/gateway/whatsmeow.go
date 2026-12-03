@@ -138,7 +138,7 @@ func (g *WhatsmeowGateway) SetSelfJIDs(jids []string) {
 // ResyncAppState memaksa whatsmeow menarik ulang snapshot App State (status baca/unread chat) dari WhatsApp.
 func (g *WhatsmeowGateway) ResyncAppState(ctx context.Context) error {
 	cli := g.client()
-	if cli == nil || !cli.IsConnected() {
+	if cli == nil || !cli.IsLoggedIn() || !cli.IsConnected() {
 		return errors.New("whatsmeow belum terhubung")
 	}
 	for _, col := range []appstate.WAPatchName{
@@ -605,8 +605,8 @@ func (g *WhatsmeowGateway) GroupName(ctx context.Context, groupJID string) (stri
 
 func (g *WhatsmeowGateway) FetchGroups(ctx context.Context) ([]Group, error) {
 	cli := g.client()
-	if cli == nil || !cli.IsConnected() {
-		return nil, errors.New("whatsmeow belum terhubung")
+	if cli == nil || !cli.IsLoggedIn() || !cli.IsConnected() {
+		return nil, nil
 	}
 	joined, err := cli.GetJoinedGroups(ctx)
 	if err != nil {
@@ -621,7 +621,7 @@ func (g *WhatsmeowGateway) FetchGroups(ctx context.Context) ([]Group, error) {
 
 func (g *WhatsmeowGateway) FetchGroupInfo(ctx context.Context, groupJID string) (*Group, error) {
 	cli := g.client()
-	if cli == nil || !cli.IsConnected() {
+	if cli == nil || !cli.IsLoggedIn() || !cli.IsConnected() {
 		return nil, errors.New("whatsmeow belum terhubung")
 	}
 	jid, err := parseTargetJID(groupJID)
@@ -695,8 +695,8 @@ func (g *WhatsmeowGateway) resolvePreferredJID(ctx context.Context, jid, pn type
 
 func (g *WhatsmeowGateway) FetchContacts(ctx context.Context) ([]Contact, error) {
 	cli := g.client()
-	if cli == nil || cli.Store == nil || cli.Store.Contacts == nil {
-		return nil, errors.New("store kontak whatsmeow belum siap")
+	if cli == nil || cli.Store == nil || cli.Store.ID == nil || cli.Store.Contacts == nil {
+		return nil, nil
 	}
 	all, err := cli.Store.Contacts.GetAllContacts(ctx)
 	if err != nil {
@@ -735,7 +735,7 @@ func (g *WhatsmeowGateway) FetchMessages(_ context.Context, _ time.Time, _ int) 
 
 func (g *WhatsmeowGateway) FetchChats(ctx context.Context) ([]ChatSummaryInfo, error) {
 	cli := g.client()
-	if cli == nil || !cli.IsConnected() {
+	if cli == nil || !cli.IsLoggedIn() || !cli.IsConnected() {
 		return nil, nil
 	}
 	// Sinkronkan App State ringan agar event *events.MarkChatAsRead dari HP tetap mengalir.
