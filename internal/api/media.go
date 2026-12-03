@@ -168,7 +168,7 @@ func (s *Server) handlePicture(w http.ResponseWriter, r *http.Request, _ *model.
 	etag := `"` + p.SHA + `"`
 	h := w.Header()
 	h.Set("ETag", etag)
-	h.Set("Cache-Control", "private, max-age=3600, must-revalidate")
+	h.Set("Cache-Control", "private, no-cache")
 	h.Set("X-Content-Type-Options", "nosniff")
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)
