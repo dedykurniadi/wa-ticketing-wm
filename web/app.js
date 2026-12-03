@@ -1668,7 +1668,7 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 $('#scroll-bottom').addEventListener('click', scrollToBottom);
 
-async function appendNew() {
+async function appendNew(opts = {}) {
   const chat = state.cur;
   if (!chat) return;
   if (state.hasNewer) {
@@ -1720,6 +1720,14 @@ async function appendNew() {
         lastDay = dayKey(state.msgs[tailStart].sent_at);
       }
 
+      if (opts.removePendingId) {
+        box.querySelector(`.row-msg.pending[data-pending="${opts.removePendingId}"]`)?.remove();
+      }
+      for (const m of fresh) {
+        if (!m.from_me) continue;
+        const match = [...box.querySelectorAll('.row-msg.pending')].find((n) => n.dataset.body === (m.body || ''));
+        if (match) match.remove();
+      }
       const frag = document.createDocumentFragment();
       frag.append(...renderMsgNodes(state.msgs, renderFrom, lastDay));
       const firstPending = box.querySelector('.row-msg.pending');
@@ -3533,7 +3541,7 @@ function appendPendingBubble(chatId, text, replyTo) {
     quote,
     el('span', { class: 'body' }, renderBodyText(text, '', null)),
     timeEl);
-  const row = el('div', { class: 'row-msg out pending' + (first ? ' first' : ''), 'data-pending': String(pid) }, bubble);
+  const row = el('div', { class: 'row-msg out pending' + (first ? ' first' : ''), 'data-pending': String(pid), 'data-body': text }, bubble);
   box.append(row);
   scrollToBottom();
   return pid;
@@ -3574,7 +3582,7 @@ $('#composer').addEventListener('submit', async (e) => {
           renderChats();
         }
         if (state.cur && state.cur.id === chatId) {
-          await appendNew();
+          await appendNew({ removePendingId: pid });
           if (pid) $(`#messages .row-msg.pending[data-pending="${pid}"]`)?.remove();
           scrollToBottom();
         } else if (pid) {
