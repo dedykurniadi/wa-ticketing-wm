@@ -4817,6 +4817,9 @@ function renderSystemStatus(d) {
     kpis.push(sysKPI(st.tickets_closed, 'Tiket Ditutup'));
   }
 
+  const isWM = (d.gateway || evo.gateway) === 'whatsmeow';
+  const ownerNum = evo.owner_jid ? '+' + jidNumber(evo.owner_jid) : '';
+
   dash.replaceChildren(
     el('div', { class: 'sys-head' },
       el('div', { class: 'sys-title-wrap' },
@@ -4846,10 +4849,12 @@ function renderSystemStatus(d) {
           el('span', { class: 'sys-card-title' }, 'Koneksi & Heartbeat'),
           el('span', { class: 'sys-badge ' + evoCls }, evoLabel)),
         el('div', { class: 'sys-kv-list' },
+          sysKV('Gateway', isWM ? 'whatsmeow (Native)' : 'Evolution API'),
           sysKV('Instance', evo.instance || '-'),
-          sysKV('Ping Evolution', evo.configured ? `${evo.latency_ms || 0} ms` : '-'),
+          isWM && ownerNum ? sysKV('Nomor WA', ownerNum) : null,
+          !isWM ? sysKV('Ping Evolution', evo.configured ? `${evo.latency_ms || 0} ms` : '-') : null,
           evo.error ? sysKV('Galat', evo.error) : null,
-          sysKV('Last Webhook', wh.last_at ? `${fmtAgo(wh.last_at)}${wh.last_event ? ' (' + wh.last_event + ')' : ''}` : 'Belum ada'),
+          sysKV(isWM ? 'Last Event' : 'Last Webhook', wh.last_at ? `${fmtAgo(wh.last_at)}${wh.last_event ? ' (' + wh.last_event + ')' : ''}` : 'Belum ada'),
           sysKV('WebSocket Aktif', `${d.ws_clients || 0} klien`))),
 
       el('div', { class: 'sys-card' },
@@ -4885,6 +4890,7 @@ function renderSystemStatus(d) {
         el('span', { class: 'sys-card-title' }, 'Runtime & Konfigurasi'),
         el('span', { class: 'sys-badge ok' }, 'Uptime ' + fmtDuration(d.uptime_seconds))),
       el('div', { class: 'sys-kv-list' },
+        sysKV('Gateway', isWM ? 'whatsmeow' : 'evolution'),
         sysKV('APP_MODE', d.mode || 'business'),
         sysKV('Kirim Pesan (SEND_ENABLED)', d.send_enabled ? 'Aktif' : 'Nonaktif'),
         sysKV('Read Receipt Mode', readLabel),

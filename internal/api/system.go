@@ -11,7 +11,9 @@ import (
 
 type systemEvoStatus struct {
 	Configured bool   `json:"configured"`
+	Gateway    string `json:"gateway"`
 	Instance   string `json:"instance"`
+	OwnerJID   string `json:"owner_jid,omitempty"`
 	State      string `json:"state"`
 	LatencyMS  int64  `json:"latency_ms"`
 	Error      string `json:"error,omitempty"`
@@ -73,14 +75,24 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request, _ *m
 	}
 
 	var evo systemEvoStatus
+	gwName := "evolution"
+	if s.Evolution == nil && s.WA != nil {
+		gwName = "whatsmeow"
+	}
 	if wa := s.waManager(); wa != nil {
 		evo.Configured = true
+		evo.Gateway = gwName
 		evo.Instance = wa.ActiveInstance()
 		if evo.Instance != "" {
 			ectx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 			t0 := time.Now()
 			st, eerr := wa.ConnectionState(ectx, evo.Instance)
 			evo.LatencyMS = time.Since(t0).Milliseconds()
+			if gwName == "whatsmeow" {
+				if insts, ierr := wa.FetchInstances(ectx); ierr == nil && len(insts) > 0 {
+					evo.OwnerJID = insts[0].OwnerJID
+				}
+			}
 			cancel()
 			if eerr != nil {
 				evo.State = "error"
@@ -134,6 +146,7 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request, _ *m
 		"started_at":        s.StartedAt,
 		"uptime_seconds":    int64(now.Sub(s.StartedAt).Seconds()),
 		"mode":              mode,
+		"gateway":           gwName,
 		"timezone":          loc.String(),
 		"send_enabled":      s.SendEnabled,
 		"read_receipt_mode": readMode,
