@@ -128,7 +128,7 @@ button.link { background: none; border: 0; color: var(--accent-dark); padding: 6
   margin-top: auto; padding: 6px 0 2px; display: flex; align-items: center; justify-content: center;
 }
 .nav-logo img {
-  width: 60px; height: 60px; object-fit: contain; display: block; border-radius: 12px;
+  width: 28px; height: 28px; object-fit: contain; display: block; border-radius: 6px;
 }
 .set-logo-group { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .set-logo-lbl { font-size: 13px; color: var(--muted); }
@@ -139,6 +139,18 @@ button.link { background: none; border: 0; color: var(--accent-dark); padding: 6
 }
 .set-logo-row input { flex: 1; min-width: 0; }
 .set-logo-actions { display: flex; gap: 8px; }
+.msg-link { color: #1d9bf0; text-decoration: underline; word-break: break-word; }
+.msg-link:hover { opacity: .85; }
+.badge-left {
+  display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 600;
+  padding: 1px 6px; border-radius: 999px; flex: none; margin-left: 6px;
+  background: rgba(239, 68, 68, .16); color: #f87171; border: 1px solid rgba(239, 68, 68, .35);
+}
+.ringtone-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-head); }
+.ringtone-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.ringtone-row select { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+.ringtone-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ringtone-actions button { padding: 5px 10px; font-size: 12.5px; }
 #sidebar {
   width: 31%; min-width: 300px; max-width: 440px; border-right: 1px solid var(--line);
   display: flex; flex-direction: column; background: var(--panel);
@@ -487,7 +499,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
 @media (max-width: 760px) {
   #nav-rail { width: 50px; padding: 8px 4px; }
   .nav-btn { width: 38px; height: 38px; }
-  .nav-logo img { width: 42px; height: 42px; }
+  .nav-logo img { width: 28px; height: 28px; }
   #sidebar { flex: 1; width: auto; max-width: none; min-width: 0; border-right: 0; }
   #main { display: none; position: absolute; inset: 0; z-index: 3; }
   #app.show-chat #main { display: flex; }

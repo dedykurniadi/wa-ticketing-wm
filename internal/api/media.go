@@ -2,6 +2,9 @@ package api
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -155,7 +158,34 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request, a *model.Ag
 }
 
 func (s *Server) handlePicture(w http.ResponseWriter, r *http.Request, _ *model.Agent) {
-	p, err := s.Store.GetPicture(r.Context(), r.PathValue("jid"))
+	jid := r.PathValue("jid")
+	p, err := s.Store.GetPicture(r.Context(), jid)
+	wantHD := r.URL.Query().Get("hd") == "1"
+	if (errors.Is(err, model.ErrNotFound) || (err == nil && wantHD && len(p.Data) < 12000)) && s.Gateway != nil && s.FetchImage != nil {
+		if fetcher, ok := s.Gateway.(interface {
+			FetchPictureURL(ctx context.Context, jid string) (string, error)
+		}); ok {
+			fctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			picURL, uerr := fetcher.FetchPictureURL(fctx, jid)
+			cancel()
+			if uerr == nil && picURL != "" {
+				ictx, icancel := context.WithTimeout(r.Context(), 20*time.Second)
+				mime, data, ferr := s.FetchImage(ictx, picURL)
+				icancel()
+				if ferr == nil && len(data) > 0 {
+					sum := sha256.Sum256(data)
+					sha := hex.EncodeToString(sum[:])
+					if saver, ok := s.Store.(interface {
+						SavePicture(ctx context.Context, jid, mime string, data []byte, sha, sourceURL string) error
+					}); ok {
+						_ = saver.SavePicture(r.Context(), jid, mime, data, sha, picURL)
+					}
+					p = &model.Picture{Mime: mime, SHA: sha, Data: data}
+					err = nil
+				}
+			}
+		}
+	}
 	if err != nil {
 		if errors.Is(err, model.ErrNotFound) {
 			http.NotFound(w, r)

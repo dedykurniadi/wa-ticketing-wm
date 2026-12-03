@@ -233,7 +233,7 @@ function avatar(jid, name, type, cls = '') {
       img.remove();
       if (!a.firstChild) avatarPlaceholder(a, name, type);
     });
-    img.src = '/api/pictures/' + encodeURIComponent(jid);
+    img.src = '/api/pictures/' + encodeURIComponent(jid) + (cls && cls.includes('xl') ? '?hd=1' : '');
     if (img.complete && img.naturalWidth > 0) {
       picStatus.set(jid, 'ok');
       img.classList.add('loaded');
@@ -383,6 +383,7 @@ function msgSnippet(m, q) {
 
 function chatSubtitle(c) {
   const parts = [c.type === 'group' ? 'Grup · ' + jidNumber(c.jid) : '+' + jidNumber(c.jid)];
+  if (c.type === 'group' && c.is_left) parts.push('Sudah keluar');
   if (c.is_muted) parts.push('Dibisukan');
   if (c.is_archived) parts.push('Diarsipkan');
   return parts.join(' · ');
@@ -428,6 +429,7 @@ function renderChats() {
       el('div', { class: 'row-body' },
         el('div', { class: 'row-top' },
           el('div', { class: 'ci-name' }, chatTitle(c)),
+          c.type === 'group' && c.is_left ? el('span', { class: 'badge-left', title: 'Anda sudah keluar dari grup ini' }, 'Keluar') : null,
           c.is_muted ? el('span', { class: 'ci-flag', title: 'Notifikasi dibisukan' }, icon('mute')) : null,
           c.pinned_at ? el('span', { class: 'ci-flag', title: 'Chat disematkan' }, icon('pin')) : null,
           unreadDot,
@@ -1288,6 +1290,7 @@ function markChatRead(chatId, upToId = 0) {
     c.unread = 0;
     c.marked_unread = false;
     if (hadManual) renderChats();
+    syncUnreadRingtoneState(state.chats);
   }
   api(`/api/chats/${chatId}/read`, { method: 'POST', body: { up_to_id: upToId || 0 } })
     .then((res) => {
@@ -1960,21 +1963,55 @@ function resolveMentionText(text, mentions) {
   return s.replace(/@(\d+)/g, (full, id) => (mentions[id] ? '@' + mentions[id] : full));
 }
 
+function linkifyText(text, hl = '') {
+  const s = String(text || '');
+  const re = /(?:https?:\/\/|www\.)[^\s<>"{}|\\^`[\]]+/gi;
+  if (!re.test(s)) return highlightText(s, hl);
+  re.lastIndex = 0;
+  const frag = document.createDocumentFragment();
+  let pos = 0, m;
+  while ((m = re.exec(s)) !== null) {
+    let raw = m[0];
+    let trim = '';
+    while (/[.,!?;:)\]]$/.test(raw)) {
+      const ch = raw.slice(-1);
+      if (ch === ')' && (raw.match(/\(/g) || []).length >= (raw.match(/\)/g) || []).length) break;
+      if (ch === ']' && (raw.match(/\[/g) || []).length >= (raw.match(/\]/g) || []).length) break;
+      trim = ch + trim;
+      raw = raw.slice(0, -1);
+    }
+    if (!raw) continue;
+    if (m.index > pos) frag.append(highlightText(s.slice(pos, m.index), hl));
+    const href = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+    frag.append(el('a', {
+      class: 'msg-link',
+      href,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    }, highlightText(raw, hl)));
+    if (trim) frag.append(highlightText(trim, hl));
+    pos = m.index + m[0].length;
+  }
+  if (!pos) return highlightText(s, hl);
+  if (pos < s.length) frag.append(highlightText(s.slice(pos), hl));
+  return frag;
+}
+
 function renderBodyText(text, hl = '', mentions = null) {
   const s = String(text || '');
-  if (!mentions || !s.includes('@')) return highlightText(s, hl);
+  if (!mentions || !s.includes('@')) return linkifyText(s, hl);
   const re = /@(\d+)/g;
   const frag = document.createDocumentFragment();
   let pos = 0, m;
   while ((m = re.exec(s)) !== null) {
     const name = mentions[m[1]];
     if (!name) continue;
-    if (m.index > pos) frag.append(highlightText(s.slice(pos, m.index), hl));
+    if (m.index > pos) frag.append(linkifyText(s.slice(pos, m.index), hl));
     frag.append(el('span', { class: 'mention', title: m[0] }, '@', highlightText(name, hl)));
     pos = m.index + m[0].length;
   }
-  if (!pos) return highlightText(s, hl);
-  if (pos < s.length) frag.append(highlightText(s.slice(pos), hl));
+  if (!pos) return linkifyText(s, hl);
+  if (pos < s.length) frag.append(linkifyText(s.slice(pos), hl));
   return frag;
 }
 
@@ -2167,7 +2204,7 @@ function renderAlbum(items, first) {
     tks.length ? el('div', { class: 'msg-tickets' }, tks) : null,
     quote,
     grid,
-    captionText ? el('span', { class: 'body' }, highlightText(captionText, hl)) : null,
+    captionText ? el('span', { class: 'body' }, renderBodyText(captionText, hl, m0.mentions)) : null,
     reactionsNode(m0),
     ...timeEls,
   );
@@ -3734,7 +3771,7 @@ function renderGroupDetailPanel(d, seq) {
   const hero = el('div', { class: 'ct-hero' },
     avatar(d.jid, d.name, 'group', 'xl'),
     el('div', { class: 'ct-hero-main' },
-      el('h3', {}, d.name || jidNumber(d.jid)),
+      el('h3', {}, d.name || jidNumber(d.jid), d.is_left ? el('span', { class: 'badge-left' }, 'Sudah keluar') : null),
       el('div', { class: 'ct-jid' }, jidNumber(d.jid)),
       el('div', { class: 'ct-act' },
         'Dibuat ' + (d.created_at ? fmtRelTime(d.created_at) : '–') +
@@ -4310,6 +4347,10 @@ var BASE_TITLE = document.title; // var: dipakai showLogin yang bisa terpanggil 
 const notifyPref = {
   get sound() { try { return localStorage.getItem('wa_pref_sound') !== '0'; } catch { return true; } },
   set sound(v) { try { localStorage.setItem('wa_pref_sound', v ? '1' : '0'); } catch { /* abaikan */ } },
+  get soundLoop() { try { return localStorage.getItem('wa_pref_sound_loop') === '1'; } catch { return false; } },
+  set soundLoop(v) { try { localStorage.setItem('wa_pref_sound_loop', v ? '1' : '0'); } catch { /* abaikan */ } },
+  get ringtone() { try { return localStorage.getItem('wa_pref_ringtone') || 'ding'; } catch { return 'ding'; } },
+  set ringtone(v) { try { localStorage.setItem('wa_pref_ringtone', v || 'ding'); } catch { /* abaikan */ } },
   get desktop() { try { return localStorage.getItem('wa_pref_desktop') === '1'; } catch { return false; } },
   set desktop(v) { try { localStorage.setItem('wa_pref_desktop', v ? '1' : '0'); } catch { /* abaikan */ } },
 };
@@ -4317,25 +4358,310 @@ var notifySnap = null; // Map chat.id -> last_message_at; null = belum ada basel
 let notifyTimer = null;
 let audioCtx = null;
 
-function playBeep() {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    const t0 = audioCtx.currentTime;
-    [[880, 0], [1175, 0.12]].forEach(([f, d]) => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0 + d);
-      g.gain.exponentialRampToValueAtTime(0.18, t0 + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.2);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(t0 + d); o.stop(t0 + d + 0.22);
-    });
-  } catch { /* autoplay diblokir sebelum ada interaksi; abaikan */ }
+function ensureAudioCtx() {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
 }
+
+// ---- IndexedDB untuk menyimpan file ringtone kustom (audio / MIDI) ----
+const ringtoneDB = (() => {
+  const DB_NAME = 'wa_ringtone_db', STORE = 'tones', KEY = 'custom';
+  function open() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('IndexedDB tidak didukung'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Gagal membuka IndexedDB'));
+    });
+  }
+  return {
+    async save(name, mime, buffer) {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).put({ name, mime, buffer }, KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    },
+    async load() {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, 'readonly');
+        const req = tx.objectStore(STORE).get(KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    },
+  };
+})();
+
+let customToneCache = null; // { name, mime, buffer, isMidi, url }
+async function getCustomTone() {
+  if (customToneCache) return customToneCache;
+  try {
+    const rec = await ringtoneDB.load();
+    if (!rec || !rec.buffer) return null;
+    const isMidi = /\.midi?$/i.test(rec.name || '') || /midi/i.test(rec.mime || '');
+    customToneCache = {
+      name: rec.name || 'Audio kustom',
+      mime: rec.mime || 'audio/mpeg',
+      buffer: rec.buffer,
+      isMidi,
+      url: isMidi ? '' : URL.createObjectURL(new Blob([rec.buffer], { type: rec.mime || 'audio/mpeg' })),
+    };
+    return customToneCache;
+  } catch {
+    return null;
+  }
+}
+
+// ---- Parser & player MIDI sederhana (SMF Type 0/1) via Web Audio ----
+function parseMidiNotes(buf) {
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  let pos = 0;
+  const readStr = (n) => {
+    let s = '';
+    for (let i = 0; i < n && pos + i < u8.length; i++) s += String.fromCharCode(u8[pos + i]);
+    pos += n;
+    return s;
+  };
+  const readVLQ = (end) => {
+    let val = 0;
+    while (pos < end) {
+      const b = u8[pos++];
+      val = (val << 7) | (b & 0x7f);
+      if ((b & 0x80) === 0) break;
+    }
+    return val;
+  };
+  if (readStr(4) !== 'MThd') throw new Error('Header MIDI tidak valid');
+  const hdrLen = dv.getUint32(pos); pos += 4;
+  pos += 2; // format
+  const nTracks = dv.getUint16(pos); pos += 2;
+  const division = dv.getUint16(pos); pos += 2;
+  if (hdrLen > 6) pos += hdrLen - 6;
+  const tpq = (division & 0x8000) ? 480 : (division || 480);
+
+  const tempos = [{ tick: 0, usPerQ: 500000 }];
+  const rawNotes = [];
+  for (let tr = 0; tr < nTracks && pos + 8 <= u8.length; tr++) {
+    if (readStr(4) !== 'MTrk') break;
+    const trLen = dv.getUint32(pos); pos += 4;
+    const trEnd = Math.min(u8.length, pos + trLen);
+    let tick = 0, runStatus = 0;
+    const active = new Map();
+    while (pos < trEnd) {
+      tick += readVLQ(trEnd);
+      let st = u8[pos];
+      if (st < 0x80) {
+        st = runStatus;
+      } else {
+        pos++;
+        if (st < 0xf0) runStatus = st;
+      }
+      if (st === 0xff) {
+        const metaType = u8[pos++];
+        const len = readVLQ(trEnd);
+        if (metaType === 0x51 && len === 3 && pos + 3 <= trEnd) {
+          const us = (u8[pos] << 16) | (u8[pos + 1] << 8) | u8[pos + 2];
+          tempos.push({ tick, usPerQ: us });
+        }
+        pos += len;
+      } else if (st === 0xf0 || st === 0xf7) {
+        const len = readVLQ(trEnd);
+        pos += len;
+      } else {
+        const cmd = st & 0xf0, ch = st & 0x0f;
+        if (cmd === 0xc0 || cmd === 0xd0) {
+          pos += 1;
+        } else {
+          const d1 = u8[pos++], d2 = u8[pos++];
+          if (cmd === 0x90 && d2 > 0) {
+            if (ch !== 9) active.set(ch + ':' + d1, { tick, note: d1, vel: d2 });
+          } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+            const key = ch + ':' + d1;
+            const on = active.get(key);
+            if (on) {
+              active.delete(key);
+              rawNotes.push({ startTick: on.tick, endTick: Math.max(on.tick + 1, tick), note: on.note, vel: on.vel });
+            }
+          }
+        }
+      }
+    }
+    pos = trEnd;
+  }
+
+  tempos.sort((a, b) => a.tick - b.tick);
+  const tickToSec = (t) => {
+    let sec = 0, lastTick = 0, us = 500000;
+    for (const tm of tempos) {
+      if (tm.tick >= t) break;
+      sec += ((tm.tick - lastTick) / tpq) * (us / 1e6);
+      lastTick = tm.tick;
+      us = tm.usPerQ;
+    }
+    return sec + ((t - lastTick) / tpq) * (us / 1e6);
+  };
+  return rawNotes.map((n) => {
+    const start = tickToSec(n.startTick);
+    const dur = Math.max(0.05, Math.min(4, tickToSec(n.endTick) - start));
+    return { start, dur, note: n.note, vel: n.vel };
+  }).filter((n) => n.start < 60);
+}
+
+const ringtoneCtl = {
+  playing: false,
+  hasUnread: false,
+  loopTimer: null,
+  endTimer: null,
+  activeStop: null,
+};
+
+function stopRingtone(clearLoop = true) {
+  if (clearLoop) {
+    clearTimeout(ringtoneCtl.loopTimer);
+    ringtoneCtl.loopTimer = null;
+  }
+  clearTimeout(ringtoneCtl.endTimer);
+  ringtoneCtl.endTimer = null;
+  if (ringtoneCtl.activeStop) {
+    try { ringtoneCtl.activeStop(); } catch { /* abaikan */ }
+    ringtoneCtl.activeStop = null;
+  }
+  ringtoneCtl.playing = false;
+}
+
+function playSynthTone(kind, onDone) {
+  const ctx = ensureAudioCtx();
+  const t0 = ctx.currentTime;
+  const nodes = [];
+  let totalDur = 0.4;
+
+  const scheduleTone = (freq, startOff, dur, type = 'sine', peak = 0.18, endFreq = null) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0 + startOff);
+    if (endFreq) o.frequency.linearRampToValueAtTime(endFreq, t0 + startOff + dur);
+    g.gain.setValueAtTime(0.0001, t0 + startOff);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + startOff + Math.min(0.03, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + startOff + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t0 + startOff);
+    o.stop(t0 + startOff + dur + 0.02);
+    nodes.push(o);
+    totalDur = Math.max(totalDur, startOff + dur + 0.05);
+  };
+
+  if (kind === 'siren') {
+    for (let i = 0; i < 2; i++) {
+      scheduleTone(620, i * 0.8, 0.4, 'sawtooth', 0.12, 1180);
+      scheduleTone(1180, i * 0.8 + 0.4, 0.4, 'sawtooth', 0.12, 620);
+    }
+  } else if (kind === 'bell') {
+    [[523.25, 0], [659.25, 0.11], [783.99, 0.22], [1046.5, 0.34]].forEach(([f, d]) => {
+      scheduleTone(f, d, 0.35, 'triangle', 0.2);
+    });
+  } else if (kind === 'alarm') {
+    for (let i = 0; i < 4; i++) {
+      scheduleTone(980, i * 0.18, 0.11, 'square', 0.1);
+    }
+  } else if (kind === 'nokia') {
+    const seq = [
+      [1318.5, 0, 0.12], [1174.7, 0.13, 0.12], [740, 0.26, 0.22], [830.6, 0.5, 0.22],
+      [1108.7, 0.74, 0.12], [987.8, 0.87, 0.12], [587.3, 1.0, 0.22], [659.3, 1.24, 0.22],
+      [987.8, 1.48, 0.12], [880, 1.61, 0.12], [554.4, 1.74, 0.22], [659.3, 1.98, 0.22], [880, 2.22, 0.4],
+    ];
+    seq.forEach(([f, d, len]) => scheduleTone(f, d, len, 'triangle', 0.16));
+  } else {
+    [[880, 0], [1175, 0.12]].forEach(([f, d]) => scheduleTone(f, d, 0.2, 'sine', 0.18));
+  }
+
+  ringtoneCtl.activeStop = () => nodes.forEach((n) => { try { n.stop(); } catch { /* abaikan */ } });
+  ringtoneCtl.endTimer = setTimeout(onDone, Math.ceil(totalDur * 1000));
+}
+
+async function playRingtone(forceTest = false) {
+  if (ringtoneCtl.playing) {
+    if (!forceTest) return; // hindari 2 ringtone berbunyi bersamaan saat ada >1 pesan masuk
+    stopRingtone(true);
+  }
+  ringtoneCtl.playing = true;
+  clearTimeout(ringtoneCtl.loopTimer);
+
+  const finish = () => {
+    ringtoneCtl.playing = false;
+    ringtoneCtl.activeStop = null;
+    if (!forceTest && notifyPref.sound && notifyPref.soundLoop && ringtoneCtl.hasUnread) {
+      ringtoneCtl.loopTimer = setTimeout(() => {
+        if (notifyPref.sound && notifyPref.soundLoop && ringtoneCtl.hasUnread) playRingtone(false);
+      }, 650);
+    }
+  };
+
+  try {
+    const kind = notifyPref.ringtone;
+    if (kind === 'custom') {
+      const ct = await getCustomTone();
+      if (ct && ct.isMidi) {
+        const notes = parseMidiNotes(ct.buffer);
+        if (!notes.length) throw new Error('File MIDI tidak memiliki nada');
+        const ctx = ensureAudioCtx();
+        const t0 = ctx.currentTime;
+        const nodes = [];
+        let maxEnd = 0.5;
+        for (const n of notes) {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'triangle';
+          o.frequency.value = 440 * Math.pow(2, (n.note - 69) / 12);
+          const peak = Math.max(0.04, Math.min(0.18, (n.vel / 127) * 0.18));
+          g.gain.setValueAtTime(0.0001, t0 + n.start);
+          g.gain.exponentialRampToValueAtTime(peak, t0 + n.start + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.start + n.dur);
+          o.connect(g).connect(ctx.destination);
+          o.start(t0 + n.start);
+          o.stop(t0 + n.start + n.dur + 0.02);
+          nodes.push(o);
+          maxEnd = Math.max(maxEnd, n.start + n.dur + 0.05);
+        }
+        ringtoneCtl.activeStop = () => nodes.forEach((n) => { try { n.stop(); } catch { /* abaikan */ } });
+        ringtoneCtl.endTimer = setTimeout(finish, Math.ceil(maxEnd * 1000));
+        return;
+      }
+      if (ct && ct.url) {
+        const aud = new Audio(ct.url);
+        aud.onended = finish;
+        aud.onerror = finish;
+        ringtoneCtl.activeStop = () => { aud.pause(); aud.currentTime = 0; };
+        await aud.play();
+        return;
+      }
+    }
+    playSynthTone(kind, finish);
+  } catch {
+    playSynthTone('ding', finish);
+  }
+}
+
+function syncUnreadRingtoneState(chats) {
+  const anyUnread = (chats || []).some((c) => !c.is_muted && !c.is_archived && ((c.unread || 0) > 0 || !!c.marked_unread));
+  ringtoneCtl.hasUnread = anyUnread;
+  if (!anyUnread || !notifyPref.sound) {
+    stopRingtone(true);
+  } else if (notifyPref.sound && notifyPref.soundLoop && !ringtoneCtl.playing && !ringtoneCtl.loopTimer) {
+    playRingtone(false);
+  }
+}
+
 // Browser baru mengizinkan suara setelah ada interaksi pengguna.
 document.addEventListener('click', () => {
-  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume().catch(() => {}); } catch { /* abaikan */ }
+  try { ensureAudioCtx(); } catch { /* abaikan */ }
 }, { once: true });
 
 function updateTitleBadge(chats) {
@@ -4349,6 +4675,7 @@ async function checkIncomingNotify() {
   try { data = await api('/api/chats?limit=50'); } catch { return; }
   const chats = data.chats || [];
   updateTitleBadge(chats);
+  syncUnreadRingtoneState(chats);
   const prev = notifySnap;
   notifySnap = new Map(chats.map((c) => [c.id, c.last_message_at || '']));
   if (!prev) return; // pemuatan pertama = baseline
@@ -4363,11 +4690,11 @@ async function checkIncomingNotify() {
   const relevant = fresh.filter((c) => !(focused && state.cur && state.cur.id === c.id));
   if (!relevant.length) return;
 
-  if (notifyPref.sound) playBeep();
+  if (notifyPref.sound) playRingtone(false);
   if (notifyPref.desktop && !focused && 'Notification' in window && Notification.permission === 'granted') {
     relevant.slice(0, 3).forEach((c) => {
       try {
-        const n = new Notification(chatTitle(c), { body: previewText(c) || 'Pesan baru', tag: 'chat-' + c.id, icon: '/logo.png' });
+        const n = new Notification(chatTitle(c), { body: previewText(c) || 'Pesan baru', tag: 'chat-' + c.id, icon: '/favicon.svg' });
         n.onclick = () => { window.focus(); openChat(c); n.close(); };
       } catch { /* abaikan */ }
     });
@@ -4379,11 +4706,61 @@ function scheduleIncomingNotify() {
 }
 // Pengaturan di Settings -> Notifications
 (function initNotifyPrefs() {
-  const snd = $('#pref-sound'), dsk = $('#pref-desktop');
+  const snd = $('#pref-sound'), sndLoop = $('#pref-sound-loop'), dsk = $('#pref-desktop');
+  const selTone = $('#pref-ringtone'), fileTone = $('#pref-ringtone-file');
+  const btnUp = $('#pref-ringtone-upload'), btnTest = $('#pref-ringtone-test'), btnStop = $('#pref-ringtone-stop');
+  const lblTone = $('#pref-ringtone-name');
+
   if (snd) {
     snd.checked = notifyPref.sound;
-    snd.addEventListener('change', () => { notifyPref.sound = snd.checked; if (snd.checked) playBeep(); });
+    snd.addEventListener('change', () => {
+      notifyPref.sound = snd.checked;
+      if (snd.checked) playRingtone(true);
+      else stopRingtone(true);
+    });
   }
+  if (sndLoop) {
+    sndLoop.checked = notifyPref.soundLoop;
+    sndLoop.addEventListener('change', () => {
+      notifyPref.soundLoop = sndLoop.checked;
+      syncUnreadRingtoneState(state.chats);
+    });
+  }
+  if (selTone) {
+    selTone.value = notifyPref.ringtone;
+    selTone.addEventListener('change', () => {
+      notifyPref.ringtone = selTone.value;
+      playRingtone(true);
+    });
+  }
+  getCustomTone().then((ct) => {
+    if (lblTone && ct) lblTone.textContent = ct.name;
+  });
+  if (btnUp && fileTone) {
+    btnUp.addEventListener('click', () => fileTone.click());
+    fileTone.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      if (f.size > 10 * 1024 * 1024) { toast('Ukuran audio maks 10MB'); return; }
+      try {
+        const buf = await f.arrayBuffer();
+        await ringtoneDB.save(f.name, f.type || 'audio/mpeg', buf);
+        if (customToneCache && customToneCache.url) URL.revokeObjectURL(customToneCache.url);
+        customToneCache = null;
+        notifyPref.ringtone = 'custom';
+        if (selTone) selTone.value = 'custom';
+        if (lblTone) lblTone.textContent = f.name;
+        toast('Nada dering disimpan: ' + f.name);
+        playRingtone(true);
+      } catch (err) {
+        toast(err.message || 'Gagal menyimpan nada dering');
+      }
+    });
+  }
+  if (btnTest) btnTest.addEventListener('click', () => playRingtone(true));
+  if (btnStop) btnStop.addEventListener('click', () => stopRingtone(true));
+
   if (dsk) {
     dsk.checked = notifyPref.desktop && 'Notification' in window && Notification.permission === 'granted';
     dsk.addEventListener('change', async () => {
@@ -5351,7 +5728,7 @@ let customAvatarFile = null;
 
 function updateAllMyAvatars() {
   if (!state.me) return;
-  const avUrl = state.me.avatar_url || '/avatars/lion.svg';
+  const avUrl = state.me.avatar_url || state.me.wa_avatar_url || '/avatars/lion.svg';
   const initial = initials(state.me.name) || '?';
   const color = avatarColor(state.me.name || 'me');
 

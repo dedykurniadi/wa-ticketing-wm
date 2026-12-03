@@ -112,7 +112,11 @@ func (s *Store) GroupJIDsNeedingSync(ctx context.Context, limit int) ([]string, 
 // Satu grup yang gagal tidak menghentikan yang lain; galat digabung.
 func (s *Store) SyncGroups(ctx context.Context, groups []gateway.Group) (groupsN, membersN int, err error) {
 	var errs []error
+	joined := make([]string, 0, len(groups))
 	for _, g := range groups {
+		if g.JID != "" {
+			joined = append(joined, g.JID)
+		}
 		n, e := s.syncGroup(ctx, g)
 		if e != nil {
 			errs = append(errs, fmt.Errorf("grup %s: %w", g.JID, e))
@@ -120,6 +124,11 @@ func (s *Store) SyncGroups(ctx context.Context, groups []gateway.Group) (groupsN
 		}
 		groupsN++
 		membersN += n
+	}
+	if len(joined) > 0 && len(errs) == 0 {
+		_, _ = s.Pool.Exec(ctx, `
+			UPDATE chats SET is_left = true
+			WHERE type = 'group' AND NOT is_left AND NOT (jid = ANY($1))`, joined)
 	}
 	return groupsN, membersN, errors.Join(errs...)
 }
@@ -143,11 +152,12 @@ func (s *Store) syncGroup(ctx context.Context, g gateway.Group) (int, error) {
 	var chatID int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO chats (jid, type, name, description, owner_jid, wa_created_at,
-		                   member_count, picture_url, announce, restrict_edit, synced_at)
+		                   member_count, picture_url, announce, restrict_edit, is_left, synced_at)
 		VALUES ($1, 'group', NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), $5,
-		        $6, NULLIF($7, ''), $8, $9, now())
+		        $6, NULLIF($7, ''), $8, $9, false, now())
 		ON CONFLICT (jid) DO UPDATE SET
 			name          = COALESCE(EXCLUDED.name, chats.name),
+			is_left       = false,
 			description   = EXCLUDED.description,
 			owner_jid     = EXCLUDED.owner_jid,
 			wa_created_at = EXCLUDED.wa_created_at,
@@ -200,7 +210,7 @@ func (s *Store) ListContacts(ctx context.Context, q string, limit, offset int) (
 		offset = 0
 	}
 	rows, err := s.Pool.Query(ctx, `
-		SELECT jid, COALESCE(phone, ''), COALESCE(NULLIF(name, ''), NULLIF(push_name, ''), ''), COALESCE(picture_url, '')
+		SELECT jid, COALESCE(phone, ''), COALESCE(NULLIF(name, ''), CASE WHEN NULLIF(push_name, '') IS NOT NULL THEN '~ ' || push_name END, ''), COALESCE(picture_url, '')
 		FROM contacts
 		WHERE ($1 = '' OR name ILIKE '%' || $1 || '%' OR push_name ILIKE '%' || $1 || '%'
 		       OR phone ILIKE '%' || $1 || '%' OR jid ILIKE '%' || $1 || '%'
@@ -232,7 +242,7 @@ func (s *Store) GetChatDetail(ctx context.Context, id int64) (*model.ChatDetail,
 	var d model.ChatDetail
 	err := s.Pool.QueryRow(ctx, `
 		SELECT c.id, c.jid, c.type,
-		       COALESCE(NULLIF(ct.name, ''), CASE WHEN c.type = 'personal' THEN NULLIF(ct.push_name, '') END, NULLIF(c.name, ''), NULLIF(ct.push_name, ''), ''),
+		       COALESCE(NULLIF(ct.name, ''), CASE WHEN c.type = 'personal' AND NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, ''),
 		       COALESCE(ct.name, ''),
 		       COALESCE(
 		           CASE WHEN ct.push_name IS DISTINCT FROM ct.name THEN NULLIF(ct.push_name, '') END,
@@ -241,14 +251,14 @@ func (s *Store) GetChatDetail(ctx context.Context, id int64) (*model.ChatDetail,
 		       ),
 		       COALESCE(c.description, ''), COALESCE(c.owner_jid, ''), COALESCE(c.picture_url, ct.picture_url, ''),
 		       c.wa_created_at, COALESCE(c.member_count, 0),
-		       COALESCE(c.announce, false), COALESCE(c.restrict_edit, false), c.synced_at
+		       COALESCE(c.announce, false), COALESCE(c.restrict_edit, false), COALESCE(c.is_left, false), c.synced_at
 		FROM chats c
 		LEFT JOIN jid_aliases ja ON ja.lid_jid = c.jid
 		LEFT JOIN contacts ct ON ct.jid = COALESCE(ja.phone_jid, c.jid)
 		WHERE c.id = $1`, id).Scan(
 		&d.ID, &d.JID, &d.Type, &d.Name, &d.ContactName, &d.PushName,
 		&d.Description, &d.OwnerJID, &d.PictureURL,
-		&d.CreatedAt, &d.MemberCount, &d.Announce, &d.RestrictEdit, &d.SyncedAt)
+		&d.CreatedAt, &d.MemberCount, &d.Announce, &d.RestrictEdit, &d.IsLeft, &d.SyncedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, model.ErrNotFound
 	}

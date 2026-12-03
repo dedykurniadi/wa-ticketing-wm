@@ -468,6 +468,27 @@
           <div class="settings-card-section">
             <h4>Sounds & Alerts</h4>
             <label class="check"><input type="checkbox" id="pref-sound" checked> Play sound for incoming messages</label>
+            <label class="check"><input type="checkbox" id="pref-sound-loop"> Bunyikan terus selama ada pesan masuk yang belum dibaca</label>
+            <div class="ringtone-box">
+              <label class="ringtone-row">
+                <span>Nada dering / Notifikasi</span>
+                <select id="pref-ringtone">
+                  <option value="ding">Ding (Default)</option>
+                  <option value="siren">Sirene</option>
+                  <option value="bell">Bel / Chime</option>
+                  <option value="alarm">Alarm Cepat</option>
+                  <option value="nokia">Retro Ring</option>
+                  <option value="custom">Audio / MIDI Kustom</option>
+                </select>
+              </label>
+              <div class="ringtone-actions">
+                <input type="file" id="pref-ringtone-file" accept="audio/*,.mid,.midi" hidden>
+                <button type="button" id="pref-ringtone-upload">Upload Audio / MIDI</button>
+                <button type="button" id="pref-ringtone-test">Tes</button>
+                <button type="button" id="pref-ringtone-stop">Stop</button>
+                <span id="pref-ringtone-name" class="muted"></span>
+              </div>
+            </div>
             <label class="check"><input type="checkbox" id="pref-desktop"> Desktop notifications (saat tab tidak sedang dibuka)</label>
             <p class="settings-hint">Berlaku untuk chat personal dan grup yang tidak dibisukan. Aktif selama tab WATI masih terbuka. Suara butuh satu klik di halaman setelah dibuka.</p>
           </div>

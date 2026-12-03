@@ -70,6 +70,7 @@ type Chat struct {
 	Type     string `json:"type"`
 	Name     string `json:"name"`
 	WAReadID int64  `json:"wa_read_id,omitempty"`
+	IsLeft   bool   `json:"is_left,omitempty"`
 }
 
 type ChatSummary struct {
@@ -87,6 +88,7 @@ type ChatSummary struct {
 	PinnedAt      *time.Time   `json:"pinned_at,omitempty"`
 	IsArchived    bool         `json:"is_archived"`
 	IsMuted       bool         `json:"is_muted"`
+	IsLeft        bool         `json:"is_left,omitempty"`
 	Services      []ServiceRef `json:"services"`
 }
 

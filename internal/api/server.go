@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -131,6 +132,7 @@ type Server struct {
 	StartedAt    time.Time
 	WebhookStats func() (time.Time, string)
 	LogRecent    func(limit int, level string) []logbuf.Entry
+	FetchImage   func(ctx context.Context, rawURL string) (string, []byte, error)
 
 	aiMu   sync.Mutex
 	aiLast map[int64]time.Time
@@ -575,11 +577,20 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request, a *model.Agent
 	if st, err := s.Store.GetSettings(r.Context()); err == nil {
 		navLogo = st.NavLogo
 	}
+	waAvatarURL := ""
+	if s.Gateway != nil {
+		if own, ok := s.Gateway.(interface{ OwnerJID() string }); ok {
+			if jid := own.OwnerJID(); jid != "" {
+				waAvatarURL = "/api/pictures/" + url.PathEscape(jid) + "?hd=1"
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": a.ID, "username": a.Username, "name": a.Name, "role": a.Role,
-		"avatar_url": a.AvatarURL,
-		"timezone":   s.Loc.String(),
-		"nav_logo":   navLogo,
+		"avatar_url":    a.AvatarURL,
+		"wa_avatar_url": waAvatarURL,
+		"timezone":      s.Loc.String(),
+		"nav_logo":      navLogo,
 	})
 }
 

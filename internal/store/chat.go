@@ -33,7 +33,7 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 	}
 	rows, err := s.Pool.Query(ctx, `
 		SELECT c.id, c.jid, c.type,
-		       COALESCE(NULLIF(ct.name, ''), CASE WHEN c.type = 'personal' THEN NULLIF(ct.push_name, '') END, NULLIF(c.name, ''), NULLIF(ct.push_name, ''), ''),
+		       COALESCE(NULLIF(ct.name, ''), CASE WHEN c.type = 'personal' AND NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, ''),
 		       c.last_message_at,
 		       COALESCE(lm.body, ''), COALESCE(lm.msg_type, ''), COALESCE(lm.from_me, false),
 		       COALESCE(lm.mentioned_jids, '{}'::text[]),
@@ -54,7 +54,7 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 		                 COALESCE((SELECT max(fm.id) FROM messages fm WHERE fm.chat_id = c.id AND fm.from_me), 0)
 		             )
 		       ), 0),
-		       c.pinned_at, c.is_archived, c.is_muted, c.marked_unread
+		       c.pinned_at, c.is_archived, c.is_muted, c.marked_unread, COALESCE(c.is_left, false)
 		FROM chats c
 		CROSS JOIN (SELECT COALESCE((SELECT value FROM app_settings WHERE key = 'unread_mode'), 'shared') AS mode) umode
 		LEFT JOIN jid_aliases ja ON ja.lid_jid = c.jid
@@ -97,7 +97,7 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 		var mj []string
 		if err := rows.Scan(&c.ID, &c.JID, &c.Type, &c.Name, &c.LastMessageAt,
 			&c.LastBody, &c.LastType, &c.LastFromMe, &mj, &c.Unread, &c.WAUnread,
-			&c.PinnedAt, &c.IsArchived, &c.IsMuted, &c.MarkedUnread); err != nil {
+			&c.PinnedAt, &c.IsArchived, &c.IsMuted, &c.MarkedUnread, &c.IsLeft); err != nil {
 			return nil, fmt.Errorf("baca chat: %w", err)
 		}
 		out = append(out, c)
@@ -337,10 +337,10 @@ func (s *Store) SearchMessages(ctx context.Context, q, chatType string, limit in
 	rows, err := s.Pool.Query(ctx, `
 		SELECT m.id, m.chat_id, m.wa_message_id, m.from_me,
 		       COALESCE(m.sender_jid, ''),
-		       COALESCE(NULLIF(ct.name, ''), NULLIF(m.sender_name, ''), NULLIF(ct.push_name, ''), ''),
+		       COALESCE(NULLIF(ct.name, ''), CASE WHEN NOT m.from_me AND COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) IS NOT NULL THEN '~ ' || COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) END, NULLIF(m.sender_name, ''), NULLIF(ct.push_name, ''), ''),
 		       m.msg_type, m.body, COALESCE(m.mentioned_jids, '{}'::text[]), m.sent_at, m.agent_id, COALESCE(a.name, ''),
 		       md.id, md.kind, md.status, md.mime, md.file_name, md.size_bytes,
-		       COALESCE(NULLIF(cct.name, ''), NULLIF(c.name, ''), NULLIF(cct.push_name, ''), ''),
+		       COALESCE(NULLIF(cct.name, ''), CASE WHEN c.type = 'personal' AND NULLIF(cct.push_name, '') IS NOT NULL THEN '~ ' || cct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(cct.push_name, '') IS NOT NULL THEN '~ ' || cct.push_name END, ''),
 		       c.jid, c.type
 		FROM messages m
 		JOIN chats c ON c.id = m.chat_id

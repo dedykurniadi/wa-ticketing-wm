@@ -1,0 +1,5 @@
+-- +goose Up
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS is_left BOOLEAN NOT NULL DEFAULT false;
+
+-- +goose Down
+ALTER TABLE chats DROP COLUMN IF EXISTS is_left;

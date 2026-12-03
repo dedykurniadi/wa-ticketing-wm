@@ -652,7 +652,7 @@ func (g *WhatsmeowGateway) toGatewayGroup(ctx context.Context, gi *types.GroupIn
 		grp.Owner = g.resolvePreferredJID(ctx, gi.OwnerJID, gi.OwnerPN)
 	}
 	if cli != nil && cli.IsConnected() {
-		if pic, err := cli.GetProfilePictureInfo(ctx, gi.JID, &whatsmeow.GetProfilePictureParams{Preview: true}); err == nil && pic != nil {
+		if pic, err := cli.GetProfilePictureInfo(ctx, gi.JID, &whatsmeow.GetProfilePictureParams{Preview: false}); err == nil && pic != nil {
 			grp.PictureURL = pic.URL
 		}
 	}
@@ -729,6 +729,15 @@ func (g *WhatsmeowGateway) FetchContacts(ctx context.Context) ([]Contact, error)
 	return out, nil
 }
 
+// OwnerJID mengembalikan JID akun WhatsApp yang sedang login (atau string kosong jika belum terhubung).
+func (g *WhatsmeowGateway) OwnerJID() string {
+	cli := g.client()
+	if cli == nil || cli.Store == nil || cli.Store.ID == nil {
+		return ""
+	}
+	return cli.Store.ID.ToNonAD().String()
+}
+
 // FetchPictureURL mengambil URL foto profil untuk satu JID (kontak personal/grup).
 // Bila kontak tidak punya foto atau dibatasi privasi, JID dicatat selama 24 jam agar tidak diulang terus.
 func (g *WhatsmeowGateway) FetchPictureURL(ctx context.Context, jidStr string) (string, error) {
@@ -747,7 +756,7 @@ func (g *WhatsmeowGateway) FetchPictureURL(ctx context.Context, jidStr string) (
 	if err != nil {
 		return "", err
 	}
-	pic, err := cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true})
+	pic, err := cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: false})
 	if err != nil || pic == nil || pic.URL == "" {
 		g.mu.Lock()
 		if g.picChecked == nil {

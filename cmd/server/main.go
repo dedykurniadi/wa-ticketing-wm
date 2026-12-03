@@ -293,6 +293,7 @@ func run(log *slog.Logger, logBuf *logbuf.Buffer) error {
 		StartedAt:     time.Now(),
 		WebhookStats:  webhookStats,
 		LogRecent:     logBuf.Recent,
+		FetchImage:    imgFetcher.Image,
 	}).Routes(mux)
 
 	static := http.FileServerFS(web.FS)
