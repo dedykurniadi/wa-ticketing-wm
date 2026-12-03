@@ -172,6 +172,7 @@ type MessageKey struct {
 	ChatJID     string
 	WAMessageID string
 	FromMe      bool
+	SenderJID   string
 }
 
 type MediaFile struct {

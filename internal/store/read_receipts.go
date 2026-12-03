@@ -268,7 +268,7 @@ func (s *Store) UnreadIncomingForWA(ctx context.Context, chatID int64) (chatJID 
 		return "", nil, err
 	}
 	rows, err := s.Pool.Query(ctx, `
-		SELECT id, wa_message_id
+		SELECT id, wa_message_id, COALESCE(sender_jid, '')
 		FROM messages
 		WHERE chat_id = $1 AND NOT from_me AND deleted_at IS NULL AND msg_type <> 'system' AND id > $2 AND wa_message_id != ''
 		ORDER BY id DESC
@@ -279,7 +279,7 @@ func (s *Store) UnreadIncomingForWA(ctx context.Context, chatID int64) (chatJID 
 	defer rows.Close()
 	for rows.Next() {
 		var k model.ReadMessageKey
-		if err := rows.Scan(&k.ID, &k.WAMessageID); err != nil {
+		if err := rows.Scan(&k.ID, &k.WAMessageID, &k.SenderJID); err != nil {
 			return "", nil, err
 		}
 		keys = append(keys, k)

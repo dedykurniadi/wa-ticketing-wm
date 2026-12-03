@@ -1448,6 +1448,7 @@ function openChat(c, opts = {}) {
   renderSvcBar();
   updateScrollBtn();
   if (opts.load !== false) loadMessages(true);
+  markChatRead(c.id);
   $('#text').focus();
 }
 
@@ -1738,6 +1739,9 @@ async function appendNew(opts = {}) {
 
       if (stick) {
         scrollToBottom();
+        if (!document.hidden && fresh.some((m) => !m.from_me)) {
+          markChatRead(chat.id, fresh[fresh.length - 1].id);
+        }
       } else {
         state.newMsgs += fresh.filter((m) => !m.from_me).length;
         updateScrollBtn();

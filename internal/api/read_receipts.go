@@ -136,6 +136,7 @@ func (s *Server) sendReadReceipts(ctx context.Context, chatID int64) bool {
 			ChatJID:     jid,
 			WAMessageID: k.WAMessageID,
 			FromMe:      false,
+			SenderJID:   k.SenderJID,
 		})
 	}
 	if err := s.Gateway.MarkRead(ctx, gwKeys); err != nil {

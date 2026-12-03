@@ -167,6 +167,7 @@ type AppSettings struct {
 type ReadMessageKey struct {
 	ID          int64
 	WAMessageID string
+	SenderJID   string
 }
 
 // MediaRef: metadata lampiran yang dikirim ke UI. Status: pending | ok | failed.

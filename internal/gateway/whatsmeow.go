@@ -780,22 +780,40 @@ func (g *WhatsmeowGateway) MarkRead(ctx context.Context, keys []MessageKey) erro
 	if cli == nil || !cli.IsConnected() {
 		return errors.New("whatsmeow belum terhubung")
 	}
-	byChat := make(map[string][]types.MessageID)
+	type groupKey struct {
+		chat   string
+		sender string
+	}
+	byGroup := make(map[groupKey][]types.MessageID)
+	var order []groupKey
 	for _, k := range keys {
 		if k.ChatJID == "" || k.WAMessageID == "" || k.FromMe {
 			continue
 		}
 		c := CleanJID(k.ChatJID)
-		byChat[c] = append(byChat[c], k.WAMessageID)
+		s := ""
+		if strings.HasSuffix(c, "@g.us") && k.SenderJID != "" {
+			s = CleanJID(k.SenderJID)
+		}
+		gk := groupKey{chat: c, sender: s}
+		if _, ok := byGroup[gk]; !ok {
+			order = append(order, gk)
+		}
+		byGroup[gk] = append(byGroup[gk], k.WAMessageID)
 	}
 	now := time.Now()
-	for chatStr, ids := range byChat {
-		chat, err := parseTargetJID(chatStr)
+	for _, gk := range order {
+		chat, err := parseTargetJID(gk.chat)
 		if err != nil {
 			continue
 		}
-		// Untuk grup, whatsmeow menerima sender kosong atau per-sender; kirimkan ke chat dengan sender EmptyJID jika tidak diketahui.
-		if err := cli.MarkRead(ctx, ids, now, chat, types.EmptyJID); err != nil {
+		sender := types.EmptyJID
+		if gk.sender != "" {
+			if sj, err := parseTargetJID(gk.sender); err == nil {
+				sender = sj
+			}
+		}
+		if err := cli.MarkRead(ctx, byGroup[gk], now, chat, sender); err != nil {
 			return err
 		}
 	}
