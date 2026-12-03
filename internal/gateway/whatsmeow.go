@@ -46,6 +46,7 @@ type WhatsmeowGateway struct {
 	qrRunning  bool
 	qrCancel   context.CancelFunc
 	lastConn   bool
+	picChecked map[string]time.Time
 }
 
 var _ Gateway = (*WhatsmeowGateway)(nil)
@@ -726,6 +727,37 @@ func (g *WhatsmeowGateway) FetchContacts(ctx context.Context) ([]Contact, error)
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// FetchPictureURL mengambil URL foto profil untuk satu JID (kontak personal/grup).
+// Bila kontak tidak punya foto atau dibatasi privasi, JID dicatat selama 24 jam agar tidak diulang terus.
+func (g *WhatsmeowGateway) FetchPictureURL(ctx context.Context, jidStr string) (string, error) {
+	cli := g.client()
+	if cli == nil || !cli.IsLoggedIn() || !cli.IsConnected() {
+		return "", errors.New("whatsmeow belum terhubung")
+	}
+	g.mu.RLock()
+	last, seen := g.picChecked[jidStr]
+	g.mu.RUnlock()
+	if seen && time.Since(last) < 24*time.Hour {
+		return "", nil
+	}
+
+	jid, err := parseTargetJID(jidStr)
+	if err != nil {
+		return "", err
+	}
+	pic, err := cli.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true})
+	if err != nil || pic == nil || pic.URL == "" {
+		g.mu.Lock()
+		if g.picChecked == nil {
+			g.picChecked = make(map[string]time.Time)
+		}
+		g.picChecked[jidStr] = time.Now()
+		g.mu.Unlock()
+		return "", err
+	}
+	return pic.URL, nil
 }
 
 func (g *WhatsmeowGateway) FetchMessages(_ context.Context, _ time.Time, _ int) ([]Message, error) {

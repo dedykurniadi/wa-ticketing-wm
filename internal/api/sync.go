@@ -343,15 +343,52 @@ func (s *Syncer) runOnce() {
 // Kegagalan satu foto tidak menghentikan yang lain; URL yang gagal akan dicoba lagi
 // pada sinkron berikutnya.
 func (s *Syncer) syncPictures(ctx context.Context) int {
+	saved := 0
+	type pictureURLFetcher interface {
+		FetchPictureURL(ctx context.Context, jid string) (string, error)
+	}
+	type personalPictureStore interface {
+		PersonalJIDsWithoutPicture(ctx context.Context, limit int) ([]string, error)
+	}
+	if fetcher, ok := s.Gateway.(pictureURLFetcher); ok {
+		if pstore, ok := s.Store.(personalPictureStore); ok {
+			if jids, err := pstore.PersonalJIDsWithoutPicture(ctx, 40); err == nil {
+				for _, jid := range jids {
+					if ctx.Err() != nil {
+						break
+					}
+					uCtx, uCancel := context.WithTimeout(ctx, 8*time.Second)
+					url, uerr := fetcher.FetchPictureURL(uCtx, jid)
+					uCancel()
+					if uerr == nil && url != "" {
+						fctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+						mime, data, ferr := s.FetchImage(fctx, url)
+						cancel()
+						if ferr == nil {
+							sum := sha256.Sum256(data)
+							if serr := s.Store.SavePicture(ctx, jid, mime, data, hex.EncodeToString(sum[:]), url); serr == nil {
+								saved++
+							}
+						}
+					}
+					select {
+					case <-time.After(150 * time.Millisecond):
+					case <-ctx.Done():
+						return saved
+					}
+				}
+			}
+		}
+	}
+
 	jobs, err := s.Store.PicturesToFetch(ctx, maxPicturesPerRun)
 	if err != nil {
 		s.log().Warn("daftar foto profil gagal", "err", err)
-		return 0
+		return saved
 	}
 	var wg sync.WaitGroup
 	ch := make(chan model.PictureJob)
 	var mu sync.Mutex
-	saved := 0
 	for i := 0; i < 4; i++ {
 		wg.Add(1)
 		go func() {

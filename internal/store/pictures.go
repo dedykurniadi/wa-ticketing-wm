@@ -38,6 +38,32 @@ func (s *Store) PicturesToFetch(ctx context.Context, limit int) ([]model.Picture
 	return out, rows.Err()
 }
 
+// PersonalJIDsWithoutPicture mengembalikan JID chat personal yang belum punya foto profil di tabel pictures,
+// diurutkan dari chat yang paling baru aktif.
+func (s *Store) PersonalJIDsWithoutPicture(ctx context.Context, limit int) ([]string, error) {
+	rows, err := s.Pool.Query(ctx, `
+		SELECT c.jid
+		FROM chats c
+		LEFT JOIN pictures p ON p.jid = c.jid
+		WHERE c.type = 'personal'
+		  AND p.jid IS NULL
+		ORDER BY c.last_message_at DESC NULLS LAST, c.id
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("daftar chat tanpa foto: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var jid string
+		if err := rows.Scan(&jid); err != nil {
+			return nil, err
+		}
+		out = append(out, jid)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) SavePicture(ctx context.Context, jid, mime string, data []byte, sha, sourceURL string) error {
 	_, err := s.Pool.Exec(ctx, `
 		INSERT INTO pictures (jid, mime, data, sha256, source_url) VALUES ($1, $2, $3, $4, $5)
