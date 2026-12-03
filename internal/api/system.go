@@ -73,13 +73,13 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request, _ *m
 	}
 
 	var evo systemEvoStatus
-	if s.Evolution != nil {
+	if wa := s.waManager(); wa != nil {
 		evo.Configured = true
-		evo.Instance = s.Evolution.ActiveInstance()
+		evo.Instance = wa.ActiveInstance()
 		if evo.Instance != "" {
 			ectx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 			t0 := time.Now()
-			st, eerr := s.Evolution.ConnectionState(ectx, evo.Instance)
+			st, eerr := wa.ConnectionState(ectx, evo.Instance)
 			evo.LatencyMS = time.Since(t0).Milliseconds()
 			cancel()
 			if eerr != nil {

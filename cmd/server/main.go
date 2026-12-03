@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -96,8 +97,29 @@ func run(log *slog.Logger) error {
 		log.Info("edit pesan lama diproses", "diperbarui", appN, "dibersihkan", remN)
 	}
 
-	gw := gateway.NewEvolution(cfg.EvolutionBaseURL, cfg.EvolutionAPIKey, cfg.EvolutionInstance)
-	gw.SetSelfJIDs(cfg.SelfJIDs)
+	var (
+		gw    gateway.Gateway
+		evo   *gateway.Evolution
+		waMgr api.WhatsAppManager
+		wm    *gateway.WhatsmeowGateway
+	)
+	if strings.TrimSpace(cfg.EvolutionBaseURL) != "" {
+		evo = gateway.NewEvolution(cfg.EvolutionBaseURL, cfg.EvolutionAPIKey, cfg.EvolutionInstance)
+		evo.SetSelfJIDs(cfg.SelfJIDs)
+		gw = evo
+		waMgr = evo
+	} else {
+		var err error
+		wm, err = gateway.NewWhatsmeow(ctx, cfg.DatabaseURL, cfg.EvolutionInstance, log)
+		if err != nil {
+			return fmt.Errorf("inisialisasi whatsmeow: %w", err)
+		}
+		wm.SetSelfJIDs(cfg.SelfJIDs)
+		wm.LookupRaw = st.GetMessageRaw
+		gw = wm
+		waMgr = wm
+		defer wm.Close()
+	}
 	hub := realtime.NewHub()
 
 	namer := &api.GroupNamer{
@@ -194,11 +216,68 @@ func run(log *slog.Logger) error {
 	}
 	mux.Handle("POST /webhook/evolution", webhookHandler)
 	mux.Handle("POST /webhook/evolution/", webhookHandler)
+
+	var (
+		wmEventMu   sync.Mutex
+		wmLastAt    time.Time
+		wmLastEvent string
+	)
+	webhookStats := webhookHandler.LastEvent
+	if wm != nil {
+		webhookStats = func() (time.Time, string) {
+			wmEventMu.Lock()
+			defer wmEventMu.Unlock()
+			return wmLastAt, wmLastEvent
+		}
+		wm.OnSync = func(string) { syncer.Trigger() }
+		wm.OnEvent = func(ev *gateway.Event) {
+			if ev == nil {
+				return
+			}
+			wmEventMu.Lock()
+			wmLastAt = time.Now()
+			wmLastEvent = ev.Name
+			wmEventMu.Unlock()
+			for _, m := range ev.Messages {
+				sv, serr := st.SaveMessage(ctx, m)
+				if serr != nil {
+					log.Error("whatsmeow: gagal simpan pesan", "id", m.WAMessageID, "err", serr)
+					continue
+				}
+				if sv.Inserted || sv.Edited || sv.Deleted || sv.Reaction {
+					onSaved(sv)
+				}
+			}
+			for _, u := range ev.Updates {
+				chatID, msgID, changed, uerr := st.UpdateMessageStatus(ctx, u.ChatJID, u.WAMessageID, u.Status)
+				if uerr == nil && changed {
+					hub.Publish(realtime.Event{Type: "updated", ChatID: chatID, MessageID: msgID})
+				}
+			}
+			for _, del := range ev.Deletes {
+				chatID, msgID, changed, derr := st.MarkMessageDeleted(ctx, del.ChatJID, del.TargetWAID, del.DeletedAt)
+				if derr == nil && changed {
+					hub.Publish(realtime.Event{Type: "updated", ChatID: chatID, MessageID: msgID})
+				}
+			}
+			for _, rjid := range ev.ReadChats {
+				chatID, changed, rerr := st.MarkChatReadByJID(ctx, rjid)
+				if rerr == nil && changed {
+					hub.Publish(realtime.Event{Type: "chats", ChatID: chatID})
+				}
+			}
+		}
+		if err := wm.Connect(ctx); err != nil {
+			log.Warn("whatsmeow: gagal konek saat startup", "err", err)
+		}
+	}
+
 	aiClient := &ai.Client{BaseURL: cfg.AIBaseURL, APIKey: cfg.AIAPIKey, Model: cfg.AIModel}
 	(&api.Server{
 		Store:         st,
 		Gateway:       gw,
-		Evolution:     gw,
+		Evolution:     evo,
+		WA:            waMgr,
 		WebhookURL:    cfg.WebhookURL,
 		WebhookSecret: cfg.WebhookSecret,
 		Hub:           hub,
@@ -210,7 +289,7 @@ func run(log *slog.Logger) error {
 		SendEnabled:   cfg.SendEnabled,
 		Mode:          cfg.Mode,
 		StartedAt:     time.Now(),
-		WebhookStats:  webhookHandler.LastEvent,
+		WebhookStats:  webhookStats,
 	}).Routes(mux)
 
 	static := http.FileServerFS(web.FS)
@@ -231,7 +310,7 @@ func run(log *slog.Logger) error {
 	}
 
 	// Konfigurasi webhook otomatis ke Evolution API di background saat startup
-	if cfg.WebhookURL != "" && cfg.WebhookSecret != "" && gw != nil {
+	if cfg.WebhookURL != "" && cfg.WebhookSecret != "" && evo != nil {
 		go func() {
 			select {
 			case <-time.After(3 * time.Second):
@@ -241,19 +320,19 @@ func run(log *slog.Logger) error {
 			bgCtx, bgCancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer bgCancel()
 
-			active := gw.ActiveInstance()
+			active := evo.ActiveInstance()
 			if active != "" {
-				if err := gw.ConfigureWebhook(bgCtx, active, cfg.WebhookURL, cfg.WebhookSecret); err != nil {
+				if err := evo.ConfigureWebhook(bgCtx, active, cfg.WebhookURL, cfg.WebhookSecret); err != nil {
 					log.Warn("startup: auto-configure webhook gagal", "instance", active, "err", err)
 				} else {
 					log.Info("startup: webhook berhasil dikonfigurasi ke Evolution", "instance", active, "url", cfg.WebhookURL)
 				}
 			} else {
-				instances, err := gw.FetchInstances(bgCtx)
+				instances, err := evo.FetchInstances(bgCtx)
 				if err == nil && len(instances) == 1 {
 					inst := instances[0].Name
-					gw.SetActiveInstance(inst)
-					if err := gw.ConfigureWebhook(bgCtx, inst, cfg.WebhookURL, cfg.WebhookSecret); err == nil {
+					evo.SetActiveInstance(inst)
+					if err := evo.ConfigureWebhook(bgCtx, inst, cfg.WebhookURL, cfg.WebhookSecret); err == nil {
 						log.Info("startup: 1 instance terdeteksi & webhook berhasil dikonfigurasi", "instance", inst)
 					}
 				}

@@ -67,12 +67,16 @@ func Load() (*Config, error) {
 	if c.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL wajib diisi")
 	}
-	if c.WebhookSecret == "" {
-		return nil, errors.New("WEBHOOK_SECRET wajib diisi (buat dengan: openssl rand -hex 32)")
-	}
-	if strings.EqualFold(c.Env, "prod") || strings.EqualFold(c.Env, "production") {
-		if len(c.WebhookSecret) < 24 || strings.Contains(c.WebhookSecret, "ganti-dengan") {
-			return nil, errors.New("WEBHOOK_SECRET minimal 24 karakter acak pada mode production")
+	// WEBHOOK_SECRET hanya wajib jika memakai Evolution API (EVOLUTION_BASE_URL terisi).
+	// Pada mode whatsmeow murni, event masuk langsung lewat koneksi socket tanpa webhook HTTP.
+	if c.EvolutionBaseURL != "" {
+		if c.WebhookSecret == "" {
+			return nil, errors.New("WEBHOOK_SECRET wajib diisi (buat dengan: openssl rand -hex 32)")
+		}
+		if strings.EqualFold(c.Env, "prod") || strings.EqualFold(c.Env, "production") {
+			if len(c.WebhookSecret) < 24 || strings.Contains(c.WebhookSecret, "ganti-dengan") {
+				return nil, errors.New("WEBHOOK_SECRET minimal 24 karakter acak pada mode production")
+			}
 		}
 	}
 

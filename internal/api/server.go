@@ -115,6 +115,7 @@ type Server struct {
 	Store         Store
 	Gateway       gateway.Gateway
 	Evolution     *gateway.Evolution
+	WA            WhatsAppManager
 	WebhookURL    string
 	WebhookSecret string
 	Hub           *realtime.Hub

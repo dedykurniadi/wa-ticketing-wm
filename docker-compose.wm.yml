@@ -1,0 +1,44 @@
+# Stack mandiri untuk WATI + whatsmeow + PostgreSQL (tanpa Evolution API).
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wati}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi password postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-wa_ticketing_wm}
+    volumes:
+      - pgdata_wm:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-wati} -d $${POSTGRES_DB:-wa_ticketing_wm}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  wati-wm:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8095}:8080"
+    environment:
+      APP_ENV: prod
+      APP_PORT: 8080
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Jakarta}
+      DATABASE_URL: postgres://${POSTGRES_USER:-wati}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-wa_ticketing_wm}?sslmode=disable
+      MEDIA_DIR: /data/media
+      SEND_ENABLED: ${SEND_ENABLED:-false}
+      APP_MODE: ${APP_MODE:-personal}
+      EVOLUTION_INSTANCE: ${WA_INSTANCE_NAME:-wati-wm}
+      SELF_JIDS: ${SELF_JIDS:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    volumes:
+      - media_wm:/data/media
+
+volumes:
+  pgdata_wm:
+  media_wm:

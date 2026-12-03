@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -456,4 +457,24 @@ func (s *Store) attachReactions(ctx context.Context, msgs []model.Message) error
 		}
 	}
 	return rows.Err()
+}
+
+// GetMessageRaw mengambil payload JSON mentah (raw) satu pesan berdasarkan chat_jid dan wa_message_id.
+func (s *Store) GetMessageRaw(ctx context.Context, chatJID, waMessageID string) (json.RawMessage, error) {
+	chatJID = gateway.CleanJID(chatJID)
+	var raw []byte
+	err := s.Pool.QueryRow(ctx, `
+		SELECT m.raw
+		FROM messages m
+		JOIN chats c ON c.id = m.chat_id
+		WHERE (c.jid = $1 OR EXISTS (SELECT 1 FROM jid_aliases ja WHERE ja.lid_jid = $1 AND ja.phone_jid = c.jid))
+		  AND m.wa_message_id = $2
+		LIMIT 1`, chatJID, waMessageID).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, model.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("ambil raw pesan: %w", err)
+	}
+	return json.RawMessage(raw), nil
 }

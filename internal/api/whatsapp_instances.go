@@ -1,15 +1,39 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
+	"wa-ticketing/internal/gateway"
 	"wa-ticketing/internal/model"
 )
 
+// WhatsAppManager mengabstraksi manajemen sesi WhatsApp (Evolution API maupun whatsmeow).
+type WhatsAppManager interface {
+	ActiveInstance() string
+	SetActiveInstance(name string)
+	FetchInstances(ctx context.Context) ([]gateway.InstanceInfo, error)
+	CreateInstance(ctx context.Context, name string) (*gateway.QRCodeResult, error)
+	ConnectInstance(ctx context.Context, name string) (*gateway.QRCodeResult, error)
+	ConnectionState(ctx context.Context, name string) (string, error)
+	LogoutInstance(ctx context.Context, name string) error
+	DeleteInstance(ctx context.Context, name string) error
+}
+
+func (s *Server) waManager() WhatsAppManager {
+	if s.WA != nil {
+		return s.WA
+	}
+	if s.Evolution != nil {
+		return s.Evolution
+	}
+	return nil
+}
+
 func (s *Server) checkEvolution(w http.ResponseWriter) bool {
-	if s.Evolution == nil {
-		writeErr(w, http.StatusServiceUnavailable, "Evolution API belum terhubung atau belum dikonfigurasi")
+	if s.waManager() == nil {
+		writeErr(w, http.StatusServiceUnavailable, "Gateway WhatsApp belum terhubung atau belum dikonfigurasi")
 		return false
 	}
 	return true
@@ -19,15 +43,15 @@ func (s *Server) handleListWhatsAppInstances(w http.ResponseWriter, r *http.Requ
 	if !s.checkEvolution(w) {
 		return
 	}
-	instances, err := s.Evolution.FetchInstances(r.Context())
+	instances, err := s.waManager().FetchInstances(r.Context())
 	if err != nil {
-		s.log().Error("ambil daftar instance evolution gagal", "err", err)
-		writeErr(w, http.StatusBadGateway, "gagal menghubungi Evolution API: "+err.Error())
+		s.log().Error("ambil daftar instance gagal", "err", err)
+		writeErr(w, http.StatusBadGateway, "gagal menghubungi gateway WhatsApp: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"instances":       instances,
-		"active_instance": s.Evolution.ActiveInstance(),
+		"active_instance": s.waManager().ActiveInstance(),
 	})
 }
 
@@ -47,15 +71,16 @@ func (s *Server) handleCreateWhatsAppInstance(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	qr, err := s.Evolution.CreateInstance(r.Context(), name)
+	wa := s.waManager()
+	qr, err := wa.CreateInstance(r.Context(), name)
 	if err != nil {
-		s.log().Error("buat instance evolution gagal", "name", name, "err", err)
+		s.log().Error("buat instance gagal", "name", name, "err", err)
 		writeErr(w, http.StatusBadGateway, "gagal membuat instance: "+err.Error())
 		return
 	}
 
-	// Otomatis pasang webhook WATI ke instance tersebut
-	if s.WebhookURL != "" {
+	// Otomatis pasang webhook WATI jika memakai Evolution
+	if s.Evolution != nil && s.WebhookURL != "" {
 		if werr := s.Evolution.ConfigureWebhook(r.Context(), name, s.WebhookURL, s.WebhookSecret); werr != nil {
 			s.log().Warn("auto configure webhook gagal saat buat instance", "name", name, "err", werr)
 		} else {
@@ -64,14 +89,14 @@ func (s *Server) handleCreateWhatsAppInstance(w http.ResponseWriter, r *http.Req
 	}
 
 	// Jadikan instance baru ini sebagai instance aktif jika belum ada instance aktif
-	if s.Evolution.ActiveInstance() == "" {
-		s.Evolution.SetActiveInstance(name)
+	if wa.ActiveInstance() == "" {
+		wa.SetActiveInstance(name)
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"name":            name,
 		"qr":              qr,
-		"active_instance": s.Evolution.ActiveInstance(),
+		"active_instance": wa.ActiveInstance(),
 	})
 }
 
@@ -85,7 +110,8 @@ func (s *Server) handleGetWhatsAppInstanceQR(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	state, err := s.Evolution.ConnectionState(r.Context(), name)
+	wa := s.waManager()
+	state, err := wa.ConnectionState(r.Context(), name)
 	if err != nil {
 		s.log().Warn("cek status koneksi instance gagal", "name", name, "err", err)
 	}
@@ -97,7 +123,7 @@ func (s *Server) handleGetWhatsAppInstanceQR(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	qr, err := s.Evolution.ConnectInstance(r.Context(), name)
+	qr, err := wa.ConnectInstance(r.Context(), name)
 	if err != nil {
 		s.log().Error("ambil qr connect instance gagal", "name", name, "err", err)
 		writeErr(w, http.StatusBadGateway, "gagal mengambil QR code: "+err.Error())
@@ -115,11 +141,12 @@ func (s *Server) handleGetWhatsAppInstanceStatus(w http.ResponseWriter, r *http.
 	if !s.checkEvolution(w) {
 		return
 	}
+	wa := s.waManager()
 	name := strings.TrimSpace(r.PathValue("name"))
 	if name == "" {
-		name = s.Evolution.ActiveInstance()
+		name = wa.ActiveInstance()
 	}
-	state, err := s.Evolution.ConnectionState(r.Context(), name)
+	state, err := wa.ConnectionState(r.Context(), name)
 	if err != nil {
 		s.log().Error("cek status koneksi instance gagal", "name", name, "err", err)
 		writeErr(w, http.StatusBadGateway, "gagal mengecek status: "+err.Error())
@@ -141,11 +168,12 @@ func (s *Server) handleSetActiveWhatsAppInstance(w http.ResponseWriter, r *http.
 		return
 	}
 
-	s.Evolution.SetActiveInstance(name)
+	wa := s.waManager()
+	wa.SetActiveInstance(name)
 
-	// Pastikan webhook terkonfigurasi untuk instance aktif ini
+	// Pastikan webhook terkonfigurasi jika memakai Evolution
 	var webhookErr string
-	if s.WebhookURL != "" {
+	if s.Evolution != nil && s.WebhookURL != "" {
 		if err := s.Evolution.ConfigureWebhook(r.Context(), name, s.WebhookURL, s.WebhookSecret); err != nil {
 			s.log().Warn("gagal konfigurasi webhook", "name", name, "err", err)
 			webhookErr = err.Error()
@@ -179,7 +207,7 @@ func (s *Server) handleLogoutWhatsAppInstance(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := s.Evolution.LogoutInstance(r.Context(), name); err != nil {
+	if err := s.waManager().LogoutInstance(r.Context(), name); err != nil {
 		s.log().Error("logout instance gagal", "name", name, "err", err)
 		writeErr(w, http.StatusBadGateway, "gagal logout instance: "+err.Error())
 		return
@@ -201,14 +229,15 @@ func (s *Server) handleDeleteWhatsAppInstance(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := s.Evolution.DeleteInstance(r.Context(), name); err != nil {
+	wa := s.waManager()
+	if err := wa.DeleteInstance(r.Context(), name); err != nil {
 		s.log().Error("hapus instance gagal", "name", name, "err", err)
 		writeErr(w, http.StatusBadGateway, "gagal menghapus instance: "+err.Error())
 		return
 	}
 
-	if strings.EqualFold(s.Evolution.ActiveInstance(), name) {
-		s.Evolution.SetActiveInstance("")
+	if strings.EqualFold(wa.ActiveInstance(), name) {
+		wa.SetActiveInstance("")
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
