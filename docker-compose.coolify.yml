@@ -47,7 +47,7 @@ services:
     volumes:
       - media_wm:/data/media
     ports:
-      - "${APP_PORT:-8095}:8080"
+      - "8095:8080"   # Port host 8095 -> container 8080 (tidak bentrok dengan 8090/8092)
 
 volumes:
   pgdata_wm:
