@@ -261,7 +261,7 @@ func (s *Store) GetContactDetail(ctx context.Context, rawJID string, viewerID in
 			SELECT md.id, m.id, m.chat_id, md.kind, COALESCE(md.mime, ''), COALESCE(md.file_name, ''), COALESCE(md.size_bytes, 0), m.sent_at
 			FROM media md
 			JOIN messages m ON m.id = md.message_id
-			WHERE md.status = 'ok' AND (m.sender_jid = ANY($1) OR (m.chat_id = $2 AND NOT m.from_me))
+			WHERE md.status = 'ok' AND md.kind <> 'sticker' AND (m.sender_jid = ANY($1) OR (m.chat_id = $2 AND NOT m.from_me))
 			ORDER BY m.sent_at DESC, md.id DESC
 			LIMIT 60`, jids, *d.ChatID)
 	} else {
@@ -269,7 +269,7 @@ func (s *Store) GetContactDetail(ctx context.Context, rawJID string, viewerID in
 			SELECT md.id, m.id, m.chat_id, md.kind, COALESCE(md.mime, ''), COALESCE(md.file_name, ''), COALESCE(md.size_bytes, 0), m.sent_at
 			FROM media md
 			JOIN messages m ON m.id = md.message_id
-			WHERE md.status = 'ok' AND m.sender_jid = ANY($1)
+			WHERE md.status = 'ok' AND md.kind <> 'sticker' AND m.sender_jid = ANY($1)
 			ORDER BY m.sent_at DESC, md.id DESC
 			LIMIT 60`, jids)
 	}

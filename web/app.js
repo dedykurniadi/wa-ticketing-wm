@@ -926,10 +926,11 @@ function renderContactDetailPanel(d, customers = []) {
       const renderMediaContent = () => {
         renderSubTabs();
         const filter = state.mediaSubTab;
-        let filtered = items;
-        if (filter === 'image') filtered = items.filter((m) => m.kind === 'image' || m.kind === 'sticker');
-        else if (filter === 'video') filtered = items.filter((m) => m.kind === 'video');
-        else if (filter === 'doc') filtered = items.filter((m) => m.kind !== 'image' && m.kind !== 'sticker' && m.kind !== 'video');
+        const nonStickers = items.filter((m) => m.kind !== 'sticker');
+        let filtered = nonStickers;
+        if (filter === 'image') filtered = nonStickers.filter((m) => m.kind === 'image');
+        else if (filter === 'video') filtered = nonStickers.filter((m) => m.kind === 'video');
+        else if (filter === 'doc') filtered = nonStickers.filter((m) => m.kind !== 'image' && m.kind !== 'video');
 
         if (!filtered.length) {
           rightBody.querySelector('.ct-media-timeline')?.replaceWith(el('div', { class: 'ct-media-timeline' }, el('p', { class: 'hint ct-empty' }, 'Tidak ada item di kategori ini.')));
@@ -3895,10 +3896,11 @@ function renderGroupDetailPanel(d, seq) {
         }, mediaSubLabels[k])));
 
         const filter = state.mediaSubTab;
-        let filtered = items;
-        if (filter === 'image') filtered = items.filter((m) => m.kind === 'image' || m.kind === 'sticker');
-        else if (filter === 'video') filtered = items.filter((m) => m.kind === 'video');
-        else if (filter === 'doc') filtered = items.filter((m) => m.kind !== 'image' && m.kind !== 'sticker' && m.kind !== 'video');
+        const nonStickers = items.filter((m) => m.kind !== 'sticker');
+        let filtered = nonStickers;
+        if (filter === 'image') filtered = nonStickers.filter((m) => m.kind === 'image');
+        else if (filter === 'video') filtered = nonStickers.filter((m) => m.kind === 'video');
+        else if (filter === 'doc') filtered = nonStickers.filter((m) => m.kind !== 'image' && m.kind !== 'video');
 
         if (!filtered.length) {
           timelineEl.replaceChildren(el('p', { class: 'hint ct-empty' }, 'Tidak ada item di kategori ini.'));
