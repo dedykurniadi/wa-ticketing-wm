@@ -343,7 +343,7 @@ button.older { align-self: center; background: var(--pill); border-radius: 8px; 
 }
 .wa-tick { display: inline-flex; color: var(--muted); }
 .wa-tick svg { width: 15px; height: 15px; }
-.wa-tick.pending svg { width: 13px; height: 13px; opacity: .75; }
+.wa-tick.pending svg { opacity: .75; }
 .wa-tick.read { color: #53bdeb; }
 .row-msg.pending .msg { opacity: .88; }
 dialog#setdlg { width: min(460px, 94vw); }

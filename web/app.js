@@ -3521,6 +3521,8 @@ function appendPendingBubble(chatId, text, replyTo) {
   if (!box) return null;
   box.querySelectorAll('.none').forEach((n) => n.remove());
   const pid = ++pendingSeq;
+  const prevLast = state.msgs[state.msgs.length - 1];
+  const first = !prevLast || !prevLast.from_me;
   const whoEl = state.me && state.me.name ? el('div', { class: 'who agent' }, state.me.name) : null;
   const quote = replyTo ? quoteNode({ reply: replyTo }, '') : null;
   const timeEl = el('span', { class: 'time' },
@@ -3531,7 +3533,7 @@ function appendPendingBubble(chatId, text, replyTo) {
     quote,
     el('span', { class: 'body' }, renderBodyText(text, '', null)),
     timeEl);
-  const row = el('div', { class: 'row-msg out pending', 'data-pending': String(pid) }, bubble);
+  const row = el('div', { class: 'row-msg out pending' + (first ? ' first' : ''), 'data-pending': String(pid) }, bubble);
   box.append(row);
   scrollToBottom();
   return pid;
@@ -3564,7 +3566,6 @@ $('#composer').addEventListener('submit', async (e) => {
     textSendChain = textSendChain.then(async () => {
       try {
         await api(`/api/chats/${chatId}/send`, { method: 'POST', body });
-        if (pid) $(`#messages .row-msg.pending[data-pending="${pid}"]`)?.remove();
         const curChat = state.chats.find((x) => x.id === chatId);
         if (curChat) {
           curChat.wa_unread = 0;
@@ -3574,7 +3575,10 @@ $('#composer').addEventListener('submit', async (e) => {
         }
         if (state.cur && state.cur.id === chatId) {
           await appendNew();
+          if (pid) $(`#messages .row-msg.pending[data-pending="${pid}"]`)?.remove();
           scrollToBottom();
+        } else if (pid) {
+          $(`#messages .row-msg.pending[data-pending="${pid}"]`)?.remove();
         }
       } catch (err) {
         if (pid) $(`#messages .row-msg.pending[data-pending="${pid}"]`)?.remove();
