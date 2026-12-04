@@ -179,6 +179,8 @@ func unwrapMessage(msg *waE2E.Message) *waE2E.Message {
 			msg = msg.EphemeralMessage.Message
 		case msg.EditedMessage != nil && msg.EditedMessage.Message != nil:
 			msg = msg.EditedMessage.Message
+		case msg.AssociatedChildMessage != nil && msg.AssociatedChildMessage.Message != nil:
+			msg = msg.AssociatedChildMessage.Message
 		default:
 			return msg
 		}
@@ -209,6 +211,12 @@ func extractMediaMeta(msg *waE2E.Message) (mime, fileName string) {
 func (g *WhatsmeowGateway) parseWAMessage(ctx context.Context, info types.MessageInfo, rawMsg *waE2E.Message) (Message, bool) {
 	if rawMsg == nil || info.ID == "" {
 		return Message{}, false
+	}
+	if assoc := rawMsg.GetMessageContextInfo().GetMessageAssociation(); assoc != nil {
+		switch assoc.GetAssociationType().String() {
+		case "HD_IMAGE_DUAL_UPLOAD", "HD_VIDEO_DUAL_UPLOAD":
+			return Message{}, false
+		}
 	}
 
 	chatType := ChatPersonal
