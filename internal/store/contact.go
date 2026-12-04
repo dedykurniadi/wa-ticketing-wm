@@ -210,7 +210,7 @@ func (s *Store) ListContacts(ctx context.Context, q string, limit, offset int) (
 		offset = 0
 	}
 	rows, err := s.Pool.Query(ctx, `
-		SELECT jid, COALESCE(phone, ''), COALESCE(NULLIF(name, ''), CASE WHEN NULLIF(push_name, '') IS NOT NULL THEN '~ ' || push_name END, ''), COALESCE(picture_url, '')
+		SELECT jid, COALESCE(phone, ''), COALESCE(NULLIF(CASE WHEN name_locked OR name IS DISTINCT FROM push_name THEN name END, ''), CASE WHEN NULLIF(push_name, '') IS NOT NULL THEN '~ ' || push_name END, ''), COALESCE(picture_url, '')
 		FROM contacts
 		WHERE ($1 = '' OR name ILIKE '%' || $1 || '%' OR push_name ILIKE '%' || $1 || '%'
 		       OR phone ILIKE '%' || $1 || '%' OR jid ILIKE '%' || $1 || '%'
@@ -242,8 +242,8 @@ func (s *Store) GetChatDetail(ctx context.Context, id int64) (*model.ChatDetail,
 	var d model.ChatDetail
 	err := s.Pool.QueryRow(ctx, `
 		SELECT c.id, c.jid, c.type,
-		       COALESCE(NULLIF(ct.name, ''), CASE WHEN c.type = 'personal' AND NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, ''),
-		       COALESCE(ct.name, ''),
+		       COALESCE(NULLIF(CASE WHEN ct.name_locked OR ct.name IS DISTINCT FROM ct.push_name THEN ct.name END, ''), CASE WHEN c.type = 'personal' AND NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, ''),
+		       COALESCE(NULLIF(CASE WHEN ct.name_locked OR ct.name IS DISTINCT FROM ct.push_name THEN ct.name END, ''), ''),
 		       COALESCE(
 		           CASE WHEN ct.push_name IS DISTINCT FROM ct.name THEN NULLIF(ct.push_name, '') END,
 		           CASE WHEN c.type = 'personal' AND c.name IS DISTINCT FROM ct.name THEN NULLIF(c.name, '') END,

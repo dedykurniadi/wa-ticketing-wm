@@ -33,7 +33,7 @@ func (s *Store) ListChats(ctx context.Context, agentID int64, q, chatType string
 	}
 	rows, err := s.Pool.Query(ctx, `
 		SELECT c.id, c.jid, c.type,
-		       COALESCE(NULLIF(ct.name, ''), CASE WHEN c.type = 'personal' AND NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, ''),
+		       COALESCE(NULLIF(CASE WHEN ct.name_locked OR ct.name IS DISTINCT FROM ct.push_name THEN ct.name END, ''), CASE WHEN c.type = 'personal' AND NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(ct.push_name, '') IS NOT NULL THEN '~ ' || ct.push_name END, ''),
 		       c.last_message_at,
 		       COALESCE(lm.body, ''), COALESCE(lm.msg_type, ''), COALESCE(lm.from_me, false),
 		       COALESCE(lm.mentioned_jids, '{}'::text[]),
@@ -337,10 +337,10 @@ func (s *Store) SearchMessages(ctx context.Context, q, chatType string, limit in
 	rows, err := s.Pool.Query(ctx, `
 		SELECT m.id, m.chat_id, m.wa_message_id, m.from_me,
 		       COALESCE(m.sender_jid, ''),
-		       COALESCE(NULLIF(ct.name, ''), CASE WHEN NOT m.from_me AND COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) IS NOT NULL THEN '~ ' || COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) END, NULLIF(m.sender_name, ''), NULLIF(ct.push_name, ''), ''),
+		       COALESCE(NULLIF(CASE WHEN ct.name_locked OR ct.name IS DISTINCT FROM ct.push_name THEN ct.name END, ''), CASE WHEN NOT m.from_me AND COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) IS NOT NULL THEN '~ ' || COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) END, NULLIF(m.sender_name, ''), NULLIF(ct.push_name, ''), ''),
 		       m.msg_type, m.body, COALESCE(m.mentioned_jids, '{}'::text[]), m.sent_at, m.agent_id, COALESCE(a.name, ''),
 		       md.id, md.kind, md.status, md.mime, md.file_name, md.size_bytes,
-		       COALESCE(NULLIF(cct.name, ''), CASE WHEN c.type = 'personal' AND NULLIF(cct.push_name, '') IS NOT NULL THEN '~ ' || cct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(cct.push_name, '') IS NOT NULL THEN '~ ' || cct.push_name END, ''),
+		       COALESCE(NULLIF(CASE WHEN cct.name_locked OR cct.name IS DISTINCT FROM cct.push_name THEN cct.name END, ''), CASE WHEN c.type = 'personal' AND NULLIF(cct.push_name, '') IS NOT NULL THEN '~ ' || cct.push_name END, NULLIF(c.name, ''), CASE WHEN NULLIF(cct.push_name, '') IS NOT NULL THEN '~ ' || cct.push_name END, ''),
 		       c.jid, c.type
 		FROM messages m
 		JOIN chats c ON c.id = m.chat_id

@@ -107,7 +107,7 @@ func applyMentionsToText(text string, mentions map[string]string) string {
 const messageSelect = `
 	SELECT m.id, m.chat_id, m.wa_message_id, m.from_me,
 	       COALESCE(m.sender_jid, ''),
-	       COALESCE(NULLIF(ct.name, ''), CASE WHEN NOT m.from_me AND COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) IS NOT NULL THEN '~ ' || COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) END, NULLIF(m.sender_name, ''), NULLIF(ct.push_name, ''), ''),
+	       COALESCE(NULLIF(CASE WHEN ct.name_locked OR ct.name IS DISTINCT FROM ct.push_name THEN ct.name END, ''), CASE WHEN NOT m.from_me AND COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) IS NOT NULL THEN '~ ' || COALESCE(NULLIF(m.sender_name, ''), NULLIF(ct.push_name, '')) END, NULLIF(m.sender_name, ''), NULLIF(ct.push_name, ''), ''),
 	       m.msg_type, m.body, m.original_body, COALESCE(m.album_id, ''), m.mentioned_jids,
 	       COALESCE(m.reply_to_wa_id, ''), COALESCE(m.reply_sender_jid, ''), COALESCE(m.reply_type, ''), COALESCE(m.reply_body, ''),
 	       m.wa_status, m.sent_at, m.edited_at, m.deleted_at, m.agent_id, COALESCE(a.name, ''),
