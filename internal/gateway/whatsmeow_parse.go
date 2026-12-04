@@ -212,10 +212,14 @@ func (g *WhatsmeowGateway) parseWAMessage(ctx context.Context, info types.Messag
 	if rawMsg == nil || info.ID == "" {
 		return Message{}, false
 	}
+	var hdParentID string
 	if assoc := rawMsg.GetMessageContextInfo().GetMessageAssociation(); assoc != nil {
 		switch assoc.GetAssociationType().String() {
 		case "HD_IMAGE_DUAL_UPLOAD", "HD_VIDEO_DUAL_UPLOAD":
-			return Message{}, false
+			hdParentID = assoc.GetParentMessageKey().GetID()
+			if hdParentID == "" || rawMsg.GetAssociatedChildMessage().GetMessage() == nil {
+				return Message{}, false
+			}
 		}
 	}
 
@@ -255,13 +259,14 @@ func (g *WhatsmeowGateway) parseWAMessage(ctx context.Context, info types.Messag
 
 	rawBytes, _ := protojson.Marshal(rawMsg)
 	m := Message{
-		ChatJID:     chatJID,
-		ChatType:    chatType,
-		WAMessageID: string(info.ID),
-		FromMe:      info.IsFromMe,
-		SentAt:      sentAt.UTC(),
-		Aliases:     aliases,
-		Raw:         json.RawMessage(rawBytes),
+		ChatJID:             chatJID,
+		ChatType:            chatType,
+		WAMessageID:         string(info.ID),
+		FromMe:              info.IsFromMe,
+		HDUpgradeTargetWAID: hdParentID,
+		SentAt:              sentAt.UTC(),
+		Aliases:             aliases,
+		Raw:                 json.RawMessage(rawBytes),
 	}
 	if !m.FromMe {
 		m.SenderName = info.PushName

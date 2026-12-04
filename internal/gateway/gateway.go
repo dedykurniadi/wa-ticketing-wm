@@ -58,9 +58,10 @@ type Message struct {
 	MentionedJIDs []string
 	Aliases       []JIDAlias
 	Reply            *ReplyRef
-	Edit             *MessageEdit
-	DeleteTargetWAID string
-	Reaction         *MessageReaction
+	Edit                *MessageEdit
+	DeleteTargetWAID    string
+	HDUpgradeTargetWAID string
+	Reaction            *MessageReaction
 	WAStatus         int    // 0=unknown/pending, 1=sent, 2=delivered, 3=read, 4=played
 	SentAt        time.Time
 	Raw           json.RawMessage // payload asli, untuk analisa/penyempurnaan parser

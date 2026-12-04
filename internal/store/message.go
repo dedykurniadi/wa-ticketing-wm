@@ -149,6 +149,21 @@ func (s *Store) save(ctx context.Context, m gateway.Message, agentID *int64) (mo
 		}
 		return out, nil
 	}
+	if m.HDUpgradeTargetWAID != "" {
+		if err := upsertAliases(ctx, tx, m.Aliases); err != nil {
+			return out, err
+		}
+		tid, upgraded, err := applyHDMediaUpgradeTx(ctx, tx, out.ChatID, m.HDUpgradeTargetWAID, m.Type, m.Raw)
+		if err != nil {
+			return out, err
+		}
+		out.ID = tid
+		out.Edited = upgraded
+		if err := tx.Commit(ctx); err != nil {
+			return out, fmt.Errorf("commit hd upgrade: %w", err)
+		}
+		return out, nil
+	}
 
 	waStatus := m.WAStatus
 	if agentID != nil && waStatus < 1 {
@@ -525,6 +540,41 @@ func (s *Store) ApplyPendingSecretEdits(ctx context.Context) (applied, removed i
 		}
 	}
 	return applied, removed, nil
+}
+
+func applyHDMediaUpgradeTx(ctx context.Context, tx pgx.Tx, chatID int64, targetWAID, kind string, raw json.RawMessage) (int64, bool, error) {
+	if targetWAID == "" || len(raw) == 0 {
+		return 0, false, nil
+	}
+	var msgID int64
+	err := tx.QueryRow(ctx, `
+		UPDATE messages
+		SET raw = $3
+		WHERE chat_id = $1 AND wa_message_id = $2 AND deleted_at IS NULL
+		RETURNING id`, chatID, targetWAID, []byte(raw)).Scan(&msgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("update raw media HD: %w", err)
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE media
+		SET status = 'pending', attempts = 0, last_error = '',
+		    sha256 = '', storage_path = '', mime = '', file_name = '', size_bytes = 0
+		WHERE message_id = $1`, msgID)
+	if err != nil {
+		return 0, false, fmt.Errorf("reset antrean media HD: %w", err)
+	}
+	if tag.RowsAffected() == 0 && (kind == "image" || kind == "video") {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO media (message_id, kind, status)
+			VALUES ($1, $2, 'pending')
+			ON CONFLICT (message_id) DO NOTHING`, msgID, kind); err != nil {
+			return 0, false, fmt.Errorf("sisip antrean media HD: %w", err)
+		}
+	}
+	return msgID, true, nil
 }
 
 func applyReactionTx(ctx context.Context, tx pgx.Tx, chatID int64, r *gateway.MessageReaction, at time.Time) (targetID int64, changed bool, err error) {

@@ -201,6 +201,9 @@ func run(log *slog.Logger, logBuf *logbuf.Buffer) error {
 		Saver:    st,
 		OnSaved:  onSaved,
 		OnUpdated: func(chatID, messageID int64) {
+			if downloader != nil {
+				downloader.Notify()
+			}
 			hub.Publish(realtime.Event{Type: "updated", ChatID: chatID, MessageID: messageID})
 		},
 		OnChatRead: func(chatID int64) {
