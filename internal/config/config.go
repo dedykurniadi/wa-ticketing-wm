@@ -45,7 +45,7 @@ func Load() (*Config, error) {
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
 		EvolutionBaseURL:  os.Getenv("EVOLUTION_BASE_URL"),
 		EvolutionAPIKey:   os.Getenv("EVOLUTION_API_KEY"),
-		EvolutionInstance: os.Getenv("EVOLUTION_INSTANCE"),
+		EvolutionInstance: getenv("WA_INSTANCE_NAME", os.Getenv("EVOLUTION_INSTANCE")),
 		WebhookSecret:          os.Getenv("WEBHOOK_SECRET"),
 		MultiPingWebhookSecret: os.Getenv("MULTIPING_WEBHOOK_SECRET"),
 		SelfJIDs:               splitList(os.Getenv("SELF_JIDS")),
