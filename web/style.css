@@ -1248,4 +1248,5 @@ dialog#wa-qr-dlg { width: min(440px, 94vw); border: 1px solid var(--line); borde
 .mode-personal #select-bar,
 .mode-personal #svc-bar,
 .mode-personal #tk-dot,
+.mode-personal .ci-svc,
 .mode-personal .tk-chip { display: none !important; }

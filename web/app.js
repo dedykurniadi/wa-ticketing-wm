@@ -434,7 +434,7 @@ function renderChats() {
           c.pinned_at ? el('span', { class: 'ci-flag', title: 'Chat disematkan' }, icon('pin')) : null,
           unreadDot,
           el('div', { class: 'ci-time' }, chatTime(c.last_message_at))),
-        (c.services || []).length ? el('div', { class: 'ci-svc' }, svcSummary(c.services)) : null,
+        !isPersonal() && (c.services || []).length ? el('div', { class: 'ci-svc' }, svcSummary(c.services)) : null,
         el('div', { class: 'ci-prev' }, previewText(c))),
     );
   });
