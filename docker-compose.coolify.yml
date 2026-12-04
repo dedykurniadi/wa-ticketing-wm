@@ -40,6 +40,7 @@ services:
       SEND_ENABLED: ${SEND_ENABLED:-false}
       APP_MODE: ${APP_MODE:-personal}
       SELF_JIDS: ${SELF_JIDS:-}
+      MULTIPING_WEBHOOK_SECRET: ${MULTIPING_WEBHOOK_SECRET:-}
       # AI (opsional — kosongkan jika tidak dipakai)
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
@@ -48,6 +49,15 @@ services:
       - media_wm:/data/media
     ports:
       - "8095:8080"   # Port host 8095 -> container 8080 (tidak bentrok dengan 8090/8092)
+    networks:
+      default:
+      coolify:
+        aliases:
+          - wati-wm
+
+networks:
+  coolify:
+    external: true
 
 volumes:
   pgdata_wm:

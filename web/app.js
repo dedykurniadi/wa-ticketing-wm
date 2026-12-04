@@ -3980,10 +3980,14 @@ function svcSummary(list) {
 }
 
 function svcCard(s, onRemove) {
+  const mpText = (s.devices || []).map((d) => `${d.device || d.host} (${d.host})${d.status === 'down' ? ' [DOWN]' : ''}`).join(', ');
   const rows = [['Pelanggan', s.customer], ['Jenis', s.kind], ['Bandwidth', s.bandwidth], ['Lokasi', s.location],
-    ['IP', s.ip_address], ['Perangkat', s.device], ['PIC', [s.pic_name, s.pic_phone].filter(Boolean).join(' · ')], ['Catatan', s.notes]];
-  return el('div', { class: 'svc-card' },
-    el('div', { class: 'svc-head' }, el('span', { class: 'svc-code' }, s.code), s.active ? null : el('span', { class: 'badge' }, 'nonaktif'),
+    ['IP', s.ip_address], ['Perangkat', s.device], ['MultiPing', mpText],
+    ['PIC', [s.pic_name, s.pic_phone].filter(Boolean).join(' · ')], ['Catatan', s.notes]];
+  return el('div', { class: 'svc-card' + (s.is_down ? ' down' : '') },
+    el('div', { class: 'svc-head' }, el('span', { class: 'svc-code' }, s.code),
+      s.is_down ? el('span', { class: 'svc-badge down' }, 'DOWN') : null,
+      s.active ? null : el('span', { class: 'badge' }, 'nonaktif'),
       onRemove ? el('button', { type: 'button', 'aria-label': 'Lepas ' + s.code, onclick: onRemove }, '×') : null),
     el('dl', {}, ...rows.flatMap(([k, v]) => fact(k, v))));
 }
@@ -3995,8 +3999,9 @@ function renderSvcBar() {
   bar.hidden = false;
   const list = state.cur.services || [];
   $('#svc-chips').replaceChildren(...(list.length ? list.map((s) =>
-    el('span', { class: 'svc-chip', title: 'Buka di halaman Layanan', onclick: () => openServicePage(s) },
+    el('span', { class: 'svc-chip' + (s.is_down ? ' down' : ''), title: 'Buka di halaman Layanan', onclick: () => openServicePage(s) },
       el('b', {}, s.customer), ' · ' + s.code,
+      s.is_down ? el('span', { class: 'svc-badge down' }, 'DOWN') : null,
       el('button', { type: 'button', 'aria-label': 'Lepas ' + s.code, title: 'Lepas dari chat ini',
         onclick: async (e) => { e.stopPropagation(); await chatSvcCall('DELETE', '/' + s.id); } }, '×')))
     : [el('span', { class: 'hint' }, 'Belum ada layanan tertaut')]));
@@ -4078,7 +4083,8 @@ function renderServiceSidebar() {
     },
       avatar(null, s.customer, 'personal'),
       el('div', { class: 'row-body' },
-        el('div', { class: 'ci-name' }, el('span', { class: 'svc-code' }, s.code), s.customer),
+        el('div', { class: 'ci-name' }, el('span', { class: 'svc-code' }, s.code), s.customer,
+          s.is_down ? el('span', { class: 'svc-badge down' }, 'DOWN') : null),
         el('div', { class: 'ci-prev' }, [s.kind, s.bandwidth, s.location].filter(Boolean).join(' · ') || '—')))));
   if (!svcItems.length) ul.append(el('li', { class: 'empty-row' }, 'Belum ada layanan. Tambah manual atau impor CSV.'));
 }
@@ -4086,10 +4092,12 @@ function renderServiceSidebar() {
 function renderServicesOverview() {
   const activeCount = svcItems.filter((s) => s.active).length;
   const inactiveCount = svcItems.length - activeCount;
+  const downCount = svcItems.filter((s) => s.is_down).length;
   const tiles = el('div', { class: 'rp-tiles' },
     rpTile('Layanan tampil', svcItems.length),
     rpTile('Aktif', activeCount),
-    rpTile('Nonaktif', inactiveCount));
+    rpTile('Nonaktif', inactiveCount),
+    rpTile('DOWN', downCount));
   if (!svcItems.length) {
     $('#svc-overview').replaceChildren(tiles,
       el('div', { class: 'svc-empty-card' },
@@ -4110,7 +4118,8 @@ function renderServicesOverview() {
           el('td', {}, s.bandwidth || '–'),
           el('td', {}, s.location || '–'),
           el('td', {}, [s.pic_name, s.pic_phone].filter(Boolean).join(' · ') || '–'),
-          el('td', {}, el('span', { class: 'svc-badge ' + (s.active ? 'on' : 'off') }, s.active ? 'Aktif' : 'Nonaktif')))))));
+          el('td', {}, el('span', { class: 'svc-badge ' + (s.active ? 'on' : 'off') }, s.active ? 'Aktif' : 'Nonaktif'),
+            s.is_down ? el('span', { class: 'svc-badge down' }, 'DOWN') : null))))));
   $('#svc-overview').replaceChildren(tiles, table);
 }
 
@@ -4144,10 +4153,43 @@ $('#svc-return-chat').addEventListener('click', () => {
   }
 });
 
+let mpDevices = [];
+function renderServiceDevicePicker() {
+  const sel = $('#s-mp-select');
+  const chosen = new Set(sf.deviceHosts || []);
+  const byHost = new Map(mpDevices.map((d) => [d.host, d]));
+  const avail = mpDevices.filter((d) => !chosen.has(d.host));
+  const placeholder = mpDevices.length ? '— Pilih perangkat MultiPing —' : '— Belum ada perangkat dari MultiPing —';
+  sel.replaceChildren(
+    el('option', { value: '' }, placeholder),
+    ...avail.map((d) => el('option', { value: d.host },
+      `${d.device || d.host} (${d.host})${d.status === 'down' ? ' [DOWN]' : ''}`)));
+  sel.value = '';
+  $('#s-mp-chips').replaceChildren(...(sf.deviceHosts || []).map((host) => {
+    const d = byHost.get(host) || { host, device: host, status: 'up' };
+    const isDown = d.status === 'down';
+    return el('span', { class: 'mp-chip' + (isDown ? ' down' : '') },
+      el('span', {}, `${d.device || d.host} (${d.host})`),
+      isDown ? el('span', { class: 'svc-badge down' }, 'DOWN') : null,
+      el('button', { type: 'button', 'aria-label': 'Hapus ' + host, onclick: () => {
+        sf.deviceHosts = (sf.deviceHosts || []).filter((x) => x !== host);
+        renderServiceDevicePicker();
+      } }, '×'));
+  }));
+}
+$('#s-mp-select').addEventListener('change', (e) => {
+  const host = e.target.value;
+  if (!host) return;
+  sf.deviceHosts = sf.deviceHosts || [];
+  if (!sf.deviceHosts.includes(host)) sf.deviceHosts.push(host);
+  renderServiceDevicePicker();
+});
+
 // form layanan (baru / ubah) di dalam halaman Layanan
 async function openServiceForm(s) {
   if (state.tab !== 'services') { setTab('services', { service: s }); return; }
   sf.id = s ? s.id : 0;
+  sf.deviceHosts = s && s.devices ? s.devices.map((d) => d.host) : [];
   $('#sdlg-title').textContent = s ? 'Ubah layanan ' + s.code : 'Layanan baru';
   const v = (id, val) => { $(id).value = val || ''; };
   v('#s-customer', s && s.customer); v('#s-code', s && s.code); v('#s-kind', s && s.kind); v('#s-bw', s && s.bandwidth);
@@ -4155,11 +4197,17 @@ async function openServiceForm(s) {
   v('#s-pic', s && s.pic_name); v('#s-picphone', s && s.pic_phone); v('#s-notes', s && s.notes);
   $('#s-active').checked = s ? s.active : true;
   $('#s-error').textContent = '';
+  renderServiceDevicePicker();
   setServicePageMode('form', s && s.code);
   $('#app').classList.add('show-chat');
   try {
-    const data = await api('/api/customers');
-    $('#s-customers').replaceChildren(...data.customers.map((c) => el('option', { value: c.name })));
+    const [custData, mpData] = await Promise.all([
+      api('/api/customers'),
+      api('/api/multiping/devices').catch(() => ({ devices: [] })),
+    ]);
+    $('#s-customers').replaceChildren(...custData.customers.map((c) => el('option', { value: c.name })));
+    mpDevices = mpData.devices || [];
+    renderServiceDevicePicker();
   } catch { /* datalist hanya bantuan */ }
   $((s ? '#s-kind' : '#s-customer')).focus();
 }
@@ -4183,7 +4231,8 @@ $('#sform').addEventListener('submit', async (e) => {
   $('#s-error').textContent = '';
   const body = { customer: $('#s-customer').value, code: $('#s-code').value, kind: $('#s-kind').value, bandwidth: $('#s-bw').value,
     location: $('#s-loc').value, ip_address: $('#s-ip').value, device: $('#s-dev').value, pic_name: $('#s-pic').value,
-    pic_phone: $('#s-picphone').value, notes: $('#s-notes').value, active: $('#s-active').checked };
+    pic_phone: $('#s-picphone').value, notes: $('#s-notes').value, active: $('#s-active').checked,
+    device_hosts: sf.deviceHosts || [] };
   try {
     await api(sf.id ? '/api/services/' + sf.id : '/api/services', { method: sf.id ? 'PUT' : 'POST', body });
     toast('Layanan disimpan');
@@ -4788,6 +4837,10 @@ function handleRealtimeEvent(ev) {
     else if (ev.ticket_id) {
       state.msgs.filter((m) => (m.tickets || []).some((t) => t.id === ev.ticket_id) || (m.end_tickets || []).some((t) => t.id === ev.ticket_id)).forEach((m) => patchMessage(m.id));
     }
+  }
+  if (ev.type === 'services') {
+    if (state.tab === 'services') loadServicesSoon();
+    if (state.tk && !$('#info').hidden) refreshTicket();
   }
   if (ev.type === 'tickets') {
     if (state.tab === 'tickets') loadTicketsSoon();

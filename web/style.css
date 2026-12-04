@@ -943,6 +943,14 @@ dialog#ldlg { width: min(560px, 94vw); }
 .svc-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 500; }
 .svc-badge.on { background: var(--chip-on); color: var(--chip-on-text); }
 .svc-badge.off { background: var(--chip); color: var(--muted); }
+.svc-badge.down { background: #dc2626; color: #fff; font-weight: 600; margin-left: 4px; }
+.svc-chip.down { background: rgba(220, 38, 38, .14); color: #fca5a5; border: 1px solid rgba(220, 38, 38, .4); }
+.svc-card.down { border-color: rgba(220, 38, 38, .55); }
+.mp-picker { display: flex; flex-direction: column; gap: 6px; }
+.mp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 10px; border-radius: 14px; font-size: 12.5px; background: var(--chip); border: 1px solid var(--line); }
+.mp-chip.down { border-color: rgba(220, 38, 38, .55); background: rgba(220, 38, 38, .12); }
+.mp-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
 .svc-empty-card {
   background: var(--panel); border: 1px solid rgba(128,128,128,.2); border-radius: 12px; padding: 22px;
   display: flex; flex-direction: column; align-items: flex-start; gap: 10px;

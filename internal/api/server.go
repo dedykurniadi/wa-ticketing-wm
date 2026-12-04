@@ -103,6 +103,10 @@ type Store interface {
 	AddTicketService(ctx context.Context, ticketID, serviceID, agentID int64) error
 	RemoveTicketService(ctx context.Context, ticketID, serviceID, agentID int64) error
 
+	ListMultiPingDevices(ctx context.Context) ([]model.MultiPingDevice, error)
+	SyncMultiPingDevices(ctx context.Context, devices []model.MultiPingDevice) error
+	UpdateMultiPingDeviceStatus(ctx context.Context, host, device, status string, downSince *time.Time) error
+
 	Report(ctx context.Context, from, to time.Time, tz string) (*model.Report, error)
 	ExportTickets(ctx context.Context, from, to time.Time, tz string) ([]model.TicketExportRow, error)
 	SystemStats(ctx context.Context, date, tz string) (*model.SystemDBStats, *model.SystemMediaDBStats, *model.SystemDailyStats, []model.CountRow, error)
@@ -118,8 +122,9 @@ type Server struct {
 	Gateway       gateway.Gateway
 	Evolution     *gateway.Evolution
 	WA            WhatsAppManager
-	WebhookURL    string
-	WebhookSecret string
+	WebhookURL             string
+	WebhookSecret          string
+	MultiPingWebhookSecret string
 	Hub           *realtime.Hub
 	Syncer        *Syncer // boleh nil (endpoint sinkron membalas 503)
 	ImportMgr *wabackup.Manager
@@ -204,6 +209,7 @@ func (s *Server) Routes(base *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 	mux.HandleFunc("POST /api/logout", s.authed(s.handleLogout))
+	mux.HandleFunc("POST /api/webhooks/multiping", s.handleMultiPingWebhook)
 	// Semua peran
 	mux.HandleFunc("GET /api/me", s.authed(s.handleMe))
 	mux.HandleFunc("PATCH /api/me/profile", s.authed(s.handleUpdateProfile))
@@ -279,6 +285,7 @@ func (s *Server) Routes(base *http.ServeMux) {
 	mux.HandleFunc("GET /api/reports/tickets.csv", hd(s.handleReportCSV))
 	mux.HandleFunc("GET /api/customers", hd(s.handleCustomers))
 	mux.HandleFunc("GET /api/services", hd(s.handleServices))
+	mux.HandleFunc("GET /api/multiping/devices", hd(s.handleMultiPingDevices))
 	mux.HandleFunc("POST /api/services", hd(s.handleServiceCreate))
 	mux.HandleFunc("POST /api/services/import", hd(s.handleServiceImport))
 	mux.HandleFunc("PUT /api/services/{id}", hd(s.handleServiceUpdate))

@@ -66,6 +66,9 @@ func saveService(ctx context.Context, tx pgx.Tx, id int64, in model.ServiceInput
 		if err != nil {
 			return 0, false, fmt.Errorf("buat layanan: %w", err)
 		}
+		if err := replaceServiceDevices(ctx, tx, id, in.DeviceHosts); err != nil {
+			return 0, false, err
+		}
 		return id, true, nil
 	}
 	tag, err := tx.Exec(ctx, `
@@ -80,6 +83,9 @@ func saveService(ctx context.Context, tx pgx.Tx, id int64, in model.ServiceInput
 	}
 	if tag.RowsAffected() == 0 {
 		return 0, false, model.ErrNotFound
+	}
+	if err := replaceServiceDevices(ctx, tx, id, in.DeviceHosts); err != nil {
+		return 0, false, err
 	}
 	return id, false, nil
 }
@@ -108,6 +114,9 @@ func (s *Store) GetService(ctx context.Context, id int64) (*model.ServiceRef, er
 	}
 	if err != nil {
 		return nil, fmt.Errorf("ambil layanan: %w", err)
+	}
+	if err := s.attachServiceDevices(ctx, []*model.ServiceRef{&r}); err != nil {
+		return nil, err
 	}
 	return &r, nil
 }
@@ -147,7 +156,13 @@ func (s *Store) ListServices(ctx context.Context, q string, customerID int64, in
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.attachServiceDevices(ctx, slicePtrs(out)); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Customers untuk autocomplete.
@@ -236,7 +251,13 @@ func (s *Store) ChatServices(ctx context.Context, chatID int64) ([]model.Service
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.attachServiceDevices(ctx, slicePtrs(out)); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *Store) LinkChatService(ctx context.Context, chatID, serviceID, agentID int64) error {
@@ -300,7 +321,16 @@ func (s *Store) attachChatServices(ctx context.Context, cs []model.ChatSummary) 
 		}
 		cs[idx[cid]].Services = append(cs[idx[cid]].Services, r)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var refs []*model.ServiceRef
+	for i := range cs {
+		for j := range cs[i].Services {
+			refs = append(refs, &cs[i].Services[j])
+		}
+	}
+	return s.attachServiceDevices(ctx, refs)
 }
 
 // ---- tiket <-> layanan ----
@@ -333,7 +363,16 @@ func (s *Store) attachTicketServices(ctx context.Context, ts []model.Ticket) err
 		}
 		ts[idx[tid]].Services = append(ts[idx[tid]].Services, r)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var refs []*model.ServiceRef
+	for i := range ts {
+		for j := range ts[i].Services {
+			refs = append(refs, &ts[i].Services[j])
+		}
+	}
+	return s.attachServiceDevices(ctx, refs)
 }
 
 // addTicketServices menautkan layanan aktif ke tiket dan mencatat riwayat. Mengembalikan jumlah yang baru ditambah.

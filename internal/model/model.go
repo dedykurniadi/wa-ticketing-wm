@@ -397,36 +397,48 @@ type TicketChatPage struct {
 	Ended          bool      `json:"ended"`
 }
 
+// MultiPingDevice: perangkat yang dipantau oleh MultiPing.
+type MultiPingDevice struct {
+	Host      string     `json:"host"`
+	Device    string     `json:"device"`
+	Status    string     `json:"status"`
+	DownSince *time.Time `json:"down_since,omitempty"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
 // ServiceRef: layanan pelanggan beserta data pelanggannya.
 type ServiceRef struct {
-	ID         int64  `json:"id"`
-	Code       string `json:"code"`
-	CustomerID int64  `json:"customer_id"`
-	Customer   string `json:"customer"`
-	PICName    string `json:"pic_name"`
-	PICPhone   string `json:"pic_phone"`
-	Kind       string `json:"kind"`
-	Bandwidth  string `json:"bandwidth"`
-	Location   string `json:"location"`
-	IPAddress  string `json:"ip_address"`
-	Device     string `json:"device"`
-	Notes      string `json:"notes"`
-	Active     bool   `json:"active"`
+	ID         int64             `json:"id"`
+	Code       string            `json:"code"`
+	CustomerID int64             `json:"customer_id"`
+	Customer   string            `json:"customer"`
+	PICName    string            `json:"pic_name"`
+	PICPhone   string            `json:"pic_phone"`
+	Kind       string            `json:"kind"`
+	Bandwidth  string            `json:"bandwidth"`
+	Location   string            `json:"location"`
+	IPAddress  string            `json:"ip_address"`
+	Device     string            `json:"device"`
+	Notes      string            `json:"notes"`
+	Active     bool              `json:"active"`
+	Devices    []MultiPingDevice `json:"devices,omitempty"`
+	IsDown     bool              `json:"is_down"`
 }
 
 // ServiceInput: masukan buat/ubah layanan (juga baris impor CSV). Pelanggan dicari/dibuat dari nama.
 type ServiceInput struct {
-	Customer  string
-	PICName   string
-	PICPhone  string
-	Code      string
-	Kind      string
-	Bandwidth string
-	Location  string
-	IPAddress string
-	Device    string
-	Notes     string
-	Active    *bool // nil = tidak diubah (default aktif saat dibuat)
+	Customer    string
+	PICName     string
+	PICPhone    string
+	Code        string
+	Kind        string
+	Bandwidth   string
+	Location    string
+	IPAddress   string
+	Device      string
+	Notes       string
+	Active      *bool     // nil = tidak diubah (default aktif saat dibuat)
+	DeviceHosts *[]string // nil = tidak diubah; non-nil = ganti daftar perangkat MultiPing tertaut
 }
 
 type CustomerRef struct {

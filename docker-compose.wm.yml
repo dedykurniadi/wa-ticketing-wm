@@ -33,6 +33,7 @@ services:
       APP_MODE: ${APP_MODE:-personal}
       EVOLUTION_INSTANCE: ${WA_INSTANCE_NAME:-wati-wm}
       SELF_JIDS: ${SELF_JIDS:-}
+      MULTIPING_WEBHOOK_SECRET: ${MULTIPING_WEBHOOK_SECRET:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}

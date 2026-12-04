@@ -48,14 +48,16 @@ type serviceBody struct {
 	Location  string `json:"location"`
 	IPAddress string `json:"ip_address"`
 	Device    string `json:"device"`
-	Notes     string `json:"notes"`
-	Active    *bool  `json:"active"`
+	Notes       string    `json:"notes"`
+	Active      *bool     `json:"active"`
+	DeviceHosts *[]string `json:"device_hosts"`
 }
 
 func (b serviceBody) input() model.ServiceInput {
 	return model.ServiceInput{Customer: trim(b.Customer), PICName: trim(b.PICName), PICPhone: trim(b.PICPhone),
 		Code: trim(b.Code), Kind: trim(b.Kind), Bandwidth: trim(b.Bandwidth), Location: trim(b.Location),
-		IPAddress: trim(b.IPAddress), Device: trim(b.Device), Notes: trim(b.Notes), Active: b.Active}
+		IPAddress: trim(b.IPAddress), Device: trim(b.Device), Notes: trim(b.Notes), Active: b.Active,
+		DeviceHosts: b.DeviceHosts}
 }
 
 func (s *Server) handleCustomers(w http.ResponseWriter, r *http.Request, _ *model.Agent) {

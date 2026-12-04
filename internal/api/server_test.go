@@ -73,6 +73,10 @@ type fakeStore struct {
 	importDry  bool
 	linkedSvc  [3]int64 // chat, service, agent
 	unlinked   [2]int64
+
+	mpDevices []model.MultiPingDevice
+	mpStatus  [3]string // host, device, status
+	mpDownAt  *time.Time
 	tSvcAdd    [3]int64
 	tSvcDel    [3]int64
 
@@ -1110,6 +1114,22 @@ func (f *fakeStore) AddTicketService(_ context.Context, t, s, a int64) error {
 }
 func (f *fakeStore) RemoveTicketService(_ context.Context, t, s, a int64) error {
 	f.tSvcDel = [3]int64{t, s, a}
+	return nil
+}
+
+func (f *fakeStore) ListMultiPingDevices(context.Context) ([]model.MultiPingDevice, error) {
+	if f.mpDevices == nil {
+		return []model.MultiPingDevice{}, nil
+	}
+	return f.mpDevices, nil
+}
+func (f *fakeStore) SyncMultiPingDevices(_ context.Context, devices []model.MultiPingDevice) error {
+	f.mpDevices = devices
+	return nil
+}
+func (f *fakeStore) UpdateMultiPingDeviceStatus(_ context.Context, host, device, status string, downSince *time.Time) error {
+	f.mpStatus = [3]string{host, device, status}
+	f.mpDownAt = downSince
 	return nil
 }
 
